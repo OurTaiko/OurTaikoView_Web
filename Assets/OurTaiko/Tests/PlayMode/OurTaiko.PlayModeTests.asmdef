@@ -1,7 +1,7 @@
 {
   "name": "OurTaiko.PlayModeTests",
-  "references": ["OurTaiko.Runtime", "OurTaiko.TjaParser", "Unity.ugui"],
+  "references": ["OurTaiko.Runtime", "OurTaiko.TjaParser", "OurTaiko.TestSupport", "Unity.ugui"],
   "overrideReferences": true,
-  "precompiledReferences": ["nunit.framework.dll"],
+  "precompiledReferences": ["nunit.framework.dll", "Newtonsoft.Json.dll"],
   "optionalUnityReferences": ["TestAssemblies"]
 }
