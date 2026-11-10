@@ -24,6 +24,8 @@ namespace OurTaiko
         public string Diagnostics { get; private set; }
         public bool Native => Backend != AudioBackend.Unity;
         public int Mixer { get; private set; }
+        // The game derives this from its clock setting and the output latency; here all three are 0 (ClockTiming).
+        public ClockTiming Timing => default;
         public float[,] MixingMatrix { get; private set; }
         AudioOptions appliedOptions;
         public bool HasPendingDeviceChanges => appliedOptions != null && !appliedOptions.SameDeviceSettings(SettingManager.EnsureInstance().Settings.audio);

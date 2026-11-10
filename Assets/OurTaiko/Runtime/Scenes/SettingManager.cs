@@ -48,6 +48,9 @@ namespace OurTaiko
 #else
             settings.audio.backend = AudioBackend.Unity;
 #endif
+            // The embedded player keeps its touch drum on every device: a browser build cannot tell a
+            // phone when it is compiled, and the game's default is off outside Android and iOS.
+            settings.play.singlePlayerDrumPad = true;
             UseUnsaved(settings);
         }
 

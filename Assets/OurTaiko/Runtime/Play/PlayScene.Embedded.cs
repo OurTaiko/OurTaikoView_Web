@@ -12,7 +12,10 @@ namespace OurTaiko
         public void EmbeddedPause()
         {
             // A start that is still scrolling back to its lead-in is cancelled as well.
-            if (Session != null && (!IsPaused || practiceRewinding) && !IsFinished) PausePractice(false);
+            if (Session == null || IsFinished || IsPaused && !practiceRewinding) return;
+            // As the pause key: an attempt that was playing stops here, for the timing review.
+            if (!IsPaused) PracticeAttemptStopped?.Invoke(Session);
+            PausePractice(false);
         }
         public void EmbeddedStart()
         {
@@ -25,7 +28,21 @@ namespace OurTaiko
         {
             if (Session == null) return;
             if (pausePanel.activeSelf) { pausePanel.SetActive(false); RestorePracticePads(); }
+            PracticeAttemptCleared?.Invoke();
             PausePractice(true);
+        }
+        // The embedded player is the practice scene alone: there is no normal play to switch to, so the
+        // pause menu loses the mode-switch button (PlayScene.ModeSwitch.cs's AddModeSwitch is not called).
+        void RemoveModeSwitch()
+        {
+            if (pauseMenu == null || pauseMenu.modeSwitch == null) return;
+            int index = System.Array.IndexOf(pauseMenu.buttons, pauseMenu.modeSwitch);
+            if (index < 0) return;
+            // The buttons below it move up one place each, so the list has no gap.
+            for (int i = pauseMenu.buttons.Length - 1; i > index; i--)
+                ((RectTransform)pauseMenu.buttons[i].transform).anchoredPosition = ((RectTransform)pauseMenu.buttons[i - 1].transform).anchoredPosition;
+            pauseMenu.buttons = System.Array.FindAll(pauseMenu.buttons, button => button != pauseMenu.modeSwitch);
+            pauseMenu.modeSwitch.gameObject.SetActive(false);
         }
         public void EmbeddedStop()
         {

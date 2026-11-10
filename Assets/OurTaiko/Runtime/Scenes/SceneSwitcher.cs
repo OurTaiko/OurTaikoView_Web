@@ -12,7 +12,7 @@ namespace OurTaiko
     public enum TransitionStyle { Fade, Curtain }
 
     // Global UI control, created before the first scene and retained across every load.
-    public sealed class SceneSwitcher : MonoBehaviour
+    public sealed partial class SceneSwitcher : MonoBehaviour
     {
         public const string GameScene = "SinglePlayScene";
         public const string PracticeScene = "PracticeScene";
@@ -56,6 +56,9 @@ namespace OurTaiko
         public string SelectedSide { get; private set; } = "single";
         public string SelectedSide2P { get; private set; } = "p2";
         public string SideOf(int seat) => seat == 1 ? SelectedSide2P : SelectedSide;
+        // A recorded play for the practice scene to show instead of a play (PlayScene.Replay.cs). Set
+        // after Select, which clears it; it stays for restarts of that song.
+        public Online.PlayRecord Replay { get; set; }
         public bool AutoPlayOf(int seat) => seat == 1 ? AutoPlay2P : AutoPlay;
         // Scene that started the current song; Back and the result screen return there.
         public string ReturnScene { get; private set; } = MenuScene;
@@ -145,19 +148,36 @@ namespace OurTaiko
         {
             if (IsInputBlocked || song == null) return;
             Select(song, course, autoPlay, course2P, autoPlay2P);
-            completedSong = null; completedRecord = completedRecord2P = null;
-            Array.Clear(preparedCharts, 0, preparedCharts.Length);
+            ResetPendingPlay();
             if (!IsPlayScene(CurrentScene) && CurrentScene != ResultScene && CurrentScene != SongLoadingScene && !string.IsNullOrEmpty(CurrentScene))
                 ReturnScene = CurrentScene;
-            // song_select.cpp select_song: the rainbow curtain closes, SongLoadingScene loads under it.
+            LoadSelectedPlay();
+        }
+
+        // song_select.cpp select_song: the rainbow curtain closes, SongLoadingScene parses the chart and
+        // decodes the audio under it, then opens the selected play scene.
+        void LoadSelectedPlay()
+        {
             if (songTransition == null || !Application.CanStreamedLevelBeLoaded(SongLoadingScene)) { SwitchScene(SelectedPlayScene); return; }
-            ShowSongOnCurtain(song);
+            ShowSongOnCurtain(SelectedSong);
             SwitchScene(SongLoadingScene, TransitionStyle.Curtain, false);
+        }
+
+        // Nothing of an earlier play reaches the one about to load: no result still to be saved, no
+        // chart prepared for another play.
+        void ResetPendingPlay()
+        {
+            completedSong = null; completedRecord = completedRecord2P = null;
+            Array.Clear(preparedCharts, 0, preparedCharts.Length);
+            Array.Clear(preparedSongs, 0, preparedSongs.Length);
+            Array.Clear(preparedCourses, 0, preparedCourses.Length);
         }
 
         // The song the play scenes load next; Play() sets it before switching.
         public void Select(SongDefinition song, string course = null, bool autoPlay = false, string course2P = null, bool autoPlay2P = false)
         {
+            ClearPracticeEntry();
+            Replay = null;
             SelectedSong = song; SelectedCourse = course; AutoPlay = autoPlay;
             SelectedCourse2P = course2P ?? course; AutoPlay2P = autoPlay2P;
             SelectedSide = song != null ? song.PlayedSide(SelectedCourse, SeatBlocks.Seats[0], PlaysTwo) : "single";

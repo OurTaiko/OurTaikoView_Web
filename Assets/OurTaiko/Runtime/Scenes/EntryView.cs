@@ -52,7 +52,6 @@ namespace OurTaiko
         public Image controlGuide;
         public NameplateView nameplate;
         public CanvasGroup nameplateGroup;
-        public Image[] timerDigits;
         public TextMeshProUGUI freePlay;
         public Image qrChip, inviteBubble;
         public TextMeshProUGUI invitePlayer, inviteMessage;

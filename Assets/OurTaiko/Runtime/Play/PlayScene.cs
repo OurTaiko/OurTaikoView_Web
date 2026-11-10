@@ -70,6 +70,7 @@ namespace OurTaiko
         double ChartTime => TjaTime.Truncate(SongTime - audioOffset * songClock.Rate);
         internal override double ChartTimeNow => ChartTime;
         internal override double JudgeOffset => judgeOffset * songClock.Rate;
+        internal override double ClockRate => songClock.Rate;
         internal override bool AcceptsHits => songClock.Started && !switcher.IsInputBlocked && !IsPaused && !IsFinished;
         internal override float MovieLaneAlpha => movie != null ? movie.LaneAlpha : 1;
         SongInfo displayInfo;
@@ -115,6 +116,7 @@ namespace OurTaiko
             visualOffset = song.visualOffsetMs / 1000.0;
             judgeOffset = autoPlay ? 0 : playSettings.judgeOffsetMs / 1000.0;
             judgeWindows = playSettings.CustomJudgeWindows;
+            TakeReplay();
             InputManager.DrumDelay = Math.Min(Math.Max(0, playSettings.inputDelayMs), PlaySettings.InputDelayMaxMs) / 1000.0;
             pauseButton.onClick.AddListener(TogglePause);
             resumeButton.onClick.AddListener(Resume);
@@ -126,16 +128,18 @@ namespace OurTaiko
             // Disabled and hidden together: an inactive pad neither draws nor registers with InputManager,
             // and pause/resume only re-enables the pads it disabled itself.
             // The touch drum is a single-player setting; two players use the keyboard.
-            if (drumPad != null) drumPad.gameObject.SetActive(SettingManager.EnsureInstance().Settings.play.singlePlayerDrumPad && !IsTwoPlayer);
+            if (drumPad != null) drumPad.gameObject.SetActive(SettingManager.EnsureInstance().Settings.play.singlePlayerDrumPad && !IsTwoPlayer && !IsReplay);
             try
             {
                 // Practice plays a fixed route, chosen only in its menu; a normal play evaluates branches.
                 practiceBranch = BranchRoute.Normal;
+                TakeModeSwitchEntry();
                 if (kusudama != null) kusudama.ResetDisplay();
                 var sessions = new List<PlaySession> { AddLane(0, firstLane) };
                 if (secondLane != null) sessions.Add(AddLane(1, secondLane));
                 // Both seats' kusudama at the same time are one ball; a lone one is a balloon.
                 if (sessions.Count > 1) Kusudama.Share(sessions[0], sessions[1]);
+                if (IsPractice) AddPracticeAddOns();
                 for (int i = 0; i < lanes.Count; i++) lanes[i].Prepare(sessions[i]);
                 // The single-player scenes' don/ka are 1P's neiro (tests read them).
                 don = Lane1.Don; ka = Lane1.Ka;
@@ -154,6 +158,7 @@ namespace OurTaiko
                 resultText.text = "CHART COULD NOT LOAD\n<size=22>" + error.Message + "</size>";
             }
             if (IsFinished) yield break;
+            RemoveModeSwitch();
             while (switcher.IsInputBlocked) yield return null;
             // The full countdown starts only after the global cover has opened. Both seats play the same
             // file, so one OFFSET leads the song in.
@@ -169,8 +174,11 @@ namespace OurTaiko
         PlaySession AddLane(int seat, LaneViews views)
         {
             string course = switcher.CourseOf(seat);
-            var options = PlayOptions.ForSeat(seat);
-            var chart = switcher.TakePreparedChart(song, course, seat) ?? PrepareChart(song, course, switcher.SideOf(seat), seat);
+            var options = IsReplay ? ReplayOptions() : PlayOptions.ForSeat(seat);
+            // The loading scene prepared the chart with the seat's own options; a replay has its record's.
+            var chart = switcher.TakePreparedChart(song, course, seat);
+            if (IsReplay) chart = PrepareReplayChart(course, switcher.SideOf(seat));
+            chart ??= PrepareChart(song, course, switcher.SideOf(seat), seat);
             var lane = new PlayerLane(this, seat, views, options, seat == 0 ? autoPlay : switcher.AutoPlayOf(seat), new Online.PlayRecord
             {
                 // Replay v1 stores already corrected judgment time. Keep its two-offset convention:
@@ -178,8 +186,10 @@ namespace OurTaiko
                 AudioOffsetMs = (int)Math.Round((audioOffset + judgeOffset) * 1000),
                 VisualOffsetMs = (int)Math.Round((visualOffset - judgeOffset) * 1000),
             });
+            lane.Record.SetOptions(options, chart);
+            lane.Replay = replay;
             lanes.Add(lane);
-            var session = new PlaySession(chart, judgeOffset, IsPractice ? practiceBranch : (BranchRoute?)null, 1, judgeWindows);
+            var session = new PlaySession(chart, judgeOffset, IsPractice ? ForcedBranch : null, 1, judgeWindows);
             foreach (string warning in session.Chart.Warnings) Log.Warn("Play", "Ignored TJA command: " + warning);
             return session;
         }
@@ -226,7 +236,7 @@ namespace OurTaiko
             if (position >= music.AudioLength()) { songClock.SkipTrack(); return; }
             music.SeekAudio(position);
             music.PlayAudio();
-            songClock.TrackStarted(GameTimeline.AudioNow);
+            songClock.TrackStarted(GameTimeline.AudioNow, AudioEngine.EnsureInstance().Timing.StartDelay);
         }
 
         void Update()
@@ -255,8 +265,9 @@ namespace OurTaiko
         // Keep the intentional frame-based judgment; input event timestamps only sort hits.
         void TickSong()
         {
-            double? playback = AudioEngine.EnsureInstance().Backend == AudioBackend.Bass && music.IsAudioPlaying()
-                ? music.AudioPosition() : null;
+            var engine = AudioEngine.EnsureInstance();
+            double? playback = engine.Backend == AudioBackend.Bass && music.IsAudioPlaying()
+                ? music.AudioPosition() + engine.Timing.PositionLead * songClock.Rate : null;
             songClock.Update(GameTimeline.AudioFrameTime, playback);
             StartDueMusic();
             if (movie != null) movie.Show(SongTime - movieOffset, songClock.Rate, !IsPaused);
@@ -281,7 +292,8 @@ namespace OurTaiko
         {
             if (IsFinished || Session == null || !songClock.Started || switcher.IsInputBlocked || closingPauseMenu) return;
             if (IsPractice) { TogglePracticePause(); return; }
-            if (IsPaused) { Resume(); return; }
+            // The pause key chooses Resume like the menu's own button, so it sounds the same don.
+            if (IsPaused) { resumeButton.onClick.Invoke(); return; }
             songClock.Pause();
             IsPaused = true;
             pauseOpenedFrame = Time.frameCount;
@@ -344,7 +356,8 @@ namespace OurTaiko
         // its lane while the music fades out; ResultScene (which persists the result) follows.
         void Finish()
         {
-            if (IsPractice) { WebPlayerBridge.Instance.Finished(PlayResult.From(Session, song.name, autoPlay)); PausePractice(true); return; }
+            // Practice loops back to the first measure; the attempt it just completed stopped there.
+            if (IsPractice) { WebPlayerBridge.Instance.Finished(PlayResult.From(Session, song.name, autoPlay)); PracticeAttemptStopped?.Invoke(Session); PausePractice(true); return; }
             if (IsFinished) return;
             IsFinished = true;
             foreach (var lane in lanes)
@@ -387,7 +400,7 @@ namespace OurTaiko
             if (IsPractice && !IsFinished)
             {
                 if (pausePanel.activeSelf && !closingPauseMenu)
-                    StartCoroutine(ClosePauseMenu(() => { RestorePracticePads(); PausePractice(true); }));
+                    StartCoroutine(ClosePauseMenu(() => { RestorePracticePads(); PracticeAttemptCleared?.Invoke(); PausePractice(true); }));
                 return;
             }
             LeavePlay(() => SceneSwitcher.EnsureInstance().Restart());
@@ -408,6 +421,7 @@ namespace OurTaiko
         {
             songClock.Pause(); IsPaused = true;
             music.StopAudio(); hitAudio.StopAudio();
+            InputManager.DropDelayed();
             DisableDrumPads();
         }
         void OnDestroy()

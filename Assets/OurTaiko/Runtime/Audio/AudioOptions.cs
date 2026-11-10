@@ -4,6 +4,19 @@ namespace OurTaiko
 {
     public enum AudioBackend { Automatic, Bass, Wasapi, Asio, Unity, WebAudio }
 
+    // The game's clock setting (AudioOptions.clock) carried out for one output, in real seconds. The
+    // Web player has no such setting: its clock is the AudioContext's (or the Editor's Unity audio),
+    // so every lead is 0 and the shared play code neither starts autoplay sounds ahead nor moves the clock.
+    public readonly struct ClockTiming
+    {
+        // Autoplay starts its drum sounds this long before the judgment (PlayerLane.SoundAhead).
+        public readonly double SoundLead;
+        // Added to the stream position the clock is pulled to.
+        public readonly double PositionLead;
+        // The clock is set back this far when the track starts.
+        public readonly double StartDelay;
+    }
+
     [Serializable]
     public sealed class AudioOptions
     {

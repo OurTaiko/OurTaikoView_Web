@@ -14,7 +14,8 @@ namespace OurTaiko
         // Practice never evaluates branches: every branch takes the route chosen in the menu.
         public BranchRoute PracticeBranch => practiceBranch;
         BranchRoute practiceBranch;
-        PracticeStage FirstPracticeStage => Session.Chart.Branches.Count > 0 ? PracticeStage.Branch : PracticeStage.Measure;
+        // A replay takes the routes the play took, so it has no route to choose.
+        PracticeStage FirstPracticeStage => Session.Chart.Branches.Count > 0 && !IsReplay ? PracticeStage.Branch : PracticeStage.Measure;
         // The lane is scrolling back to the preparation lead-in; playback starts when it arrives.
         bool practiceRewinding;
         // The offsets in chart seconds at the chosen speed. The clock runs at it whenever it plays, so
@@ -22,6 +23,21 @@ namespace OurTaiko
         double AudioOffset => audioOffset * Practice.Speed;
         double VisualOffset => visualOffset * Practice.Speed;
         double PracticeJudgeOffset => judgeOffset * Practice.Speed;
+        // What practice add-ons follow. Stopped: the attempt was paused or played to the song's end, and
+        // carries what it played. Cleared: it was thrown away (practice starts again, or the menu's restart).
+        public event Action<PlaySession> PracticeAttemptStopped;
+        public event Action PracticeAttemptCleared;
+
+        // The add-ons, before the lane is prepared so they warm up behind the loading cover. Each one
+        // is registered here and nowhere else.
+        void AddPracticeAddOns()
+        {
+            // The last attempt's offsets and misses over the paused lane (auto play has nothing to review).
+            var review = new PracticeTimingReview(() => SettingManager.EnsureInstance().Settings.play.practiceTimingReview);
+            Lane1.AddOverlay(review);
+            PracticeAttemptStopped += attempt => review.Attempt = autoPlay ? null : attempt;
+            PracticeAttemptCleared += () => review.Attempt = null;
+        }
 
         void InitializePractice()
         {
@@ -36,9 +52,9 @@ namespace OurTaiko
 
         void TogglePracticePause()
         {
-            if (!IsPaused) { PausePractice(false); return; }
+            if (!IsPaused) { PracticeAttemptStopped?.Invoke(Session); PausePractice(false); return; }
             if (practiceRewinding) return;
-            if (pausePanel.activeSelf) { Resume(); return; }
+            if (pausePanel.activeSelf) { resumeButton.onClick.Invoke(); return; }
             DisableDrumPads();
             pauseButton.interactable = false;
             practiceView.panel.SetActive(false);
@@ -51,10 +67,10 @@ namespace OurTaiko
             songClock.Pause(); IsPaused = true; practiceRewinding = false;
             music.StopAudio(); hitAudio.StopAudio();
             PracticeStage = FirstPracticeStage;
-            if (first) Session = new PlaySession(Session.Chart, judgeOffset, practiceBranch, 1, judgeWindows);
+            if (first) Session = new PlaySession(Session.Chart, judgeOffset, ForcedBranch, 1, judgeWindows);
             RefreshPracticeBars();
             // The cursor is visual chart time, so a bar aligns exactly even with configured offsets.
-            double position = first ? Practice.First : SongTime - AudioOffset - VisualOffset;
+            double position = first ? TakePracticeStart() : SongTime - AudioOffset - VisualOffset;
             Practice.PauseAt(position, GameTimeline.FrameTime);
             songClock.Seek(position + AudioOffset + VisualOffset, Practice.Speed);
             ResetPracticeAttempt(position);
@@ -65,7 +81,9 @@ namespace OurTaiko
         void ResetPracticeAttempt(double position)
         {
             var previous = Session;
-            Session = PlaySession.PracticeAt(previous.Chart, position + VisualOffset, previous, practiceBranch, Practice.Speed);
+            // A replay is judged again from its first press up to here, at the speed it was played.
+            Session = IsReplay ? replay.SessionAt(previous.Chart, position + VisualOffset)
+                : PlaySession.PracticeAt(previous.Chart, position + VisualOffset, previous, practiceBranch, Practice.Speed);
             Lane1.ResetBranchLane(position + VisualOffset);
             Lane1.ResetAttempt();
         }
@@ -94,21 +112,28 @@ namespace OurTaiko
         public void MovePractice(int direction)
         {
             if (!CanAdjustPractice) return;
+            // ka whenever the choice moves, in every stage; nothing at either end of a range.
+            var before = (Practice.Target, Practice.SpeedTenths, practiceBranch);
             if (PracticeStage == PracticeStage.Speed) Practice.ChangeSpeed(Math.Sign(direction));
             else if (PracticeStage == PracticeStage.Branch) ChangePracticeBranch(Math.Sign(direction));
             else
             {
                 Practice.Move(Math.Sign(direction), GameTimeline.FrameTime);
-                ResetPracticeAttempt(Practice.Target);
+                // Browsing only changes the preview. Build the new judgment session once on start,
+                // instead of allocating chart-sized state and resetting every effect on each step.
+                Lane1.ResetBranchLane(Practice.Target + VisualOffset);
                 songClock.Seek(Practice.Target + AudioOffset + VisualOffset, Practice.Speed);
             }
+            if ((Practice.Target, Practice.SpeedTenths, practiceBranch) != before) pauseMenu.PlayMove();
             ShowPracticePause();
         }
         public void ConfirmPractice()
         {
             if (!CanAdjustPractice) return;
             pauseOpenedFrame = Time.frameCount;
+            pauseMenu.PlayConfirm();
             if (PracticeStage != PracticeStage.Speed) { PracticeStage++; ShowPracticePause(); return; }
+            PracticeAttemptCleared?.Invoke();
             ResetPracticeAttempt(Practice.Target);
             practiceView.panel.SetActive(false);
             practiceRewinding = true;
@@ -125,6 +150,8 @@ namespace OurTaiko
             practiceRewinding = false;
             music.pitch = (float)Practice.Speed;
             songClock.Seek(Practice.PlaybackStart(AudioOffset, VisualOffset, PracticeJudgeOffset), Practice.Speed);
+            // A replay plays its lead-in too: the record is judged up to where playback starts.
+            if (IsReplay) { Session = replay.SessionAt(Session.Chart, ChartTime); Lane1.ResetAttempt(); }
             // The preparation lead-in may start in a different section than the practice target.
             Lane1.ResetBranchLane(ChartTime);
             songClock.Resume(GameTimeline.AudioNow);
