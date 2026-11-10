@@ -27,6 +27,8 @@ namespace OurTaiko
             public string chartText, audioType, course = "Oni";
             public string audioDecode = "native";
             public bool practice = true, autoPlay, replay;
+            // replay: the recording to show (Online.PlayRecord, version 1 or 2) as JSON text.
+            public string replayData;
             public bool audioTransferred;
             // The background movie: a blob: URL the page made from the transferred movieBytes (optional).
             public string movieUrl;
@@ -72,8 +74,11 @@ namespace OurTaiko
             if (command.type == "load")
             {
                 var value = command.payload;
-                if (value == null || value.replay || (!value.practice && !value.autoPlay))
-                { Emit("error", new { code = value?.replay == true ? "REPLAY_NOT_SUPPORTED" : "INVALID_MODE" }, command.requestId); return; }
+                // A replay is shown in the practice scene, struck by its record: never together with autoplay.
+                if (value == null || (!value.practice && !value.autoPlay) || (value.replay && (!value.practice || value.autoPlay)))
+                { Emit("error", new { code = "INVALID_MODE" }, command.requestId); return; }
+                if (value.replay && ReadReplay(value.replayData) == null)
+                { Emit("error", new { code = "INVALID_REPLAY" }, command.requestId); return; }
                 if (!value.audioTransferred || string.IsNullOrEmpty(command.requestId) || string.IsNullOrWhiteSpace(value.chartText))
                 { Emit("error", new { code = "INVALID_RESOURCE" }, command.requestId); return; }
                 if (value.chartText?.Length > 4 * 1024 * 1024)
@@ -110,7 +115,9 @@ namespace OurTaiko
                 // reading the block the 1P seat plays (SongDefinition.Parse resolves it the same way).
                 var difficulty = SongInfo.DifficultyOf(value.course ?? "");
                 var block = difficulty.HasValue ? SongInfo.Read(chart).PlayedBlock(difficulty.Value, "p1") : null;
-                _ = new PlaySession(TjaParser.Parse(chart, block?.Course ?? value.course, block?.Side ?? "single"), 0, BranchRoute.Normal);
+                var parsed = TjaParser.Parse(chart, block?.Course ?? value.course, block?.Side ?? "single");
+                // A replay evaluates the branches as the play did, which needs every route written out.
+                _ = value.replay ? new PlaySession(parsed) : new PlaySession(parsed, 0, BranchRoute.Normal);
             }
             catch (Exception error) { Debug.LogException(error); Fail("INVALID_CHART", error.Message); yield break; }
             yield return DecodeAudio(value);
@@ -127,6 +134,8 @@ namespace OurTaiko
             var switcher = SceneSwitcher.EnsureInstance();
             while (switcher.IsSwitching) yield return null;
             switcher.ConfigureEmbedded(Song, value.course, value.autoPlay);
+            // After ConfigureEmbedded, which clears it; PlayScene.TakeReplay reads it on Start.
+            switcher.Replay = value.replay ? ReadReplay(value.replayData) : null;
             var transition = switcher.SwitchSceneAsync(SceneSwitcher.PracticeScene);
             while (!transition.IsCompleted) yield return null;
             Release(old);
@@ -143,6 +152,37 @@ namespace OurTaiko
             Emit("loaded", new { duration = value.music.AudioLength() });
         }
         public void Finished(PlayResult result) => Emit("finished", result);
+        // A replay played to its end: the record judged again, for the page to set beside the stored score.
+        public void FinishedReplay(PlaySession session) => Emit("finished", new { replay = ReplaySummary(session) });
+
+        public static Online.PlayRecord ReadReplay(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json) || json.Length > 8 * 1024 * 1024) return null;
+            try { return Online.PlayRecord.FromJson(Newtonsoft.Json.Linq.JToken.Parse(json)); }
+            catch (JsonException) { return null; }
+        }
+
+        // The counts of the play and how early or late its hits were (ms on judged notes; negative is
+        // early). meanMs is null without a hit and deviationMs (the standard deviation) below two.
+        public static object ReplaySummary(PlaySession session)
+        {
+            int early = 0, late = 0, count = 0;
+            double mean = 0, m2 = 0;
+            foreach (var hit in session.HitTimings)
+            {
+                if (hit.OffsetMs < 0) early++; else if (hit.OffsetMs > 0) late++;
+                double delta = hit.OffsetMs - mean;
+                mean += delta / ++count;
+                m2 += delta * (hit.OffsetMs - mean);
+            }
+            return new
+            {
+                score = session.Score, good = session.Good, ok = session.Ok, bad = session.Bad, drumroll = session.Rolls,
+                maxCombo = session.MaxCombo, hits = count, early, late,
+                meanMs = count > 0 ? Math.Round(mean, 2) : (double?)null,
+                deviationMs = count > 1 ? Math.Round(Math.Sqrt(Math.Max(0, m2 / count)), 2) : (double?)null,
+            };
+        }
         public void Exit()
         {
             CancelLoading(); player?.EmbeddedStop(); player = null; ready = false;

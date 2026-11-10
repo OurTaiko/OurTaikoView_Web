@@ -357,7 +357,12 @@ namespace OurTaiko
         void Finish()
         {
             // Practice loops back to the first measure; the attempt it just completed stopped there.
-            if (IsPractice) { WebPlayerBridge.Instance.Finished(PlayResult.From(Session, song.name, autoPlay)); PracticeAttemptStopped?.Invoke(Session); PausePractice(true); return; }
+            if (IsPractice)
+            {
+                if (IsReplay) WebPlayerBridge.Instance.FinishedReplay(Session);
+                else WebPlayerBridge.Instance.Finished(PlayResult.From(Session, song.name, autoPlay));
+                PracticeAttemptStopped?.Invoke(Session); PausePractice(true); return;
+            }
             if (IsFinished) return;
             IsFinished = true;
             foreach (var lane in lanes)

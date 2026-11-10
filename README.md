@@ -7,7 +7,8 @@
 - `practice: true, autoPlay: false, replay: false`：键盘和鼓面练习。
 - `practice: true, autoPlay: true, replay: false`：自动击打观看，保留跳小节和变速。
 - 两种模式结束后均回到第一小节暂停。F/J 咚，D/K 咔，Esc 暂停（与游戏一致，空格不再绑定任何操作）。
-- `replay: true` 当前明确返回 `REPLAY_NOT_SUPPORTED`；尚未实现 inputs 回放。
+- `practice: true, autoPlay: false, replay: true`：观看一次演奏的回放。`replayData` 是成绩的记录（`PlayRecord` 第 1 或第 2 版，JSON 文本；Fanmade／Database 的 `GET /api/v1/scores/{id}/replay` 返回的 `replay`）。场景仍是练习场景：可暂停、跳小节、变速，但鼓由记录击打，谱面按记录里的演奏选项重建（あべこべ、ランダム翻转的音符、倍速、ドロン），分歧按实际演奏判定，没有路线选择。每次开始都把记录从头重算到起点，所以任意小节开始时的分数、连击、魂槽都是那次演奏当时的数值。记录读不出时返回 `INVALID_REPLAY`；与 `autoPlay` 同时给出时返回 `INVALID_MODE`。
+- 回放放到结尾时，`finished` 的 `payload` 是 `{"replay":{"score","good","ok","bad","drumroll","maxCombo","hits","early","late","meanMs","deviationMs"}}`：按记录重新判定的结果，以及每个被判定音符的早晚（毫秒，负数为早；`meanMs` 在没有命中时为 null，`deviationMs`（标准差）在少于两次命中时为 null）。页面拿它和保存的成绩对比。`getState` 的结果多一个 `replay`。
 - 不登录、不保存或上传成绩。音频直接走浏览器 Web Audio（`latencyHint: interactive`）：歌曲与内置音效由 decodeAudioData 解码后留在 JS 侧，按 AudioContext 时钟精确排程；不做输出延迟补偿，音乐与打击音共享设备延迟。Web 构建禁用 Unity 音频（不创建 Unity 的 AudioContext），浏览器不支持 Web Audio 时 load 返回 `AUDIO_UNAVAILABLE`。变速使用 playbackRate，音高随速度改变。
 
 ## 构建与前端安装

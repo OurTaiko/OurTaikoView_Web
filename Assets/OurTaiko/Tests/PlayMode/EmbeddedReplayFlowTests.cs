@@ -49,6 +49,10 @@ namespace OurTaiko.Tests
 
                 PlaySession ended = null;
                 play.PracticeAttemptStopped += attempt => ended = attempt;
+                // Outside a browser the bridge logs what it would post to the page.
+                string finished = null;
+                Application.LogCallback read = (message, _, _) => { if (message.Contains("\"type\":\"finished\"")) finished = message; };
+                Application.logMessageReceived += read;
                 play.ConfirmPractice(); yield return null; yield return null;
                 Assert.That(play.ChoosingPracticeSpeed, Is.True);
                 play.ConfirmPractice();
@@ -56,6 +60,9 @@ namespace OurTaiko.Tests
                 int sounds = play.DrumSounds;
                 yield return Waits.Until(() => ended != null, seconds: 40);
                 Assert.That((ended.Good, ended.Ok, ended.Bad), Is.EqualTo((14, 1, 1)));
+                Application.logMessageReceived -= read;
+                Assert.That(finished, Does.Contain("\"payload\":{\"replay\":{\"score\":" + ended.Score + ",\"good\":14,\"ok\":1,\"bad\":1,"), "The page is told how the replay came out.");
+                Assert.That(Newtonsoft.Json.JsonConvert.SerializeObject(play.EmbeddedState()), Does.Contain("\"replay\":true"));
                 Assert.That(ended.MaxCombo, Is.EqualTo(11));
                 Assert.That(ended.TimingOffsetMs(notes.Count - 1), Is.EqualTo(40).Within(0.01), "The offsets are the play's own.");
                 Assert.That(play.DrumSounds - sounds, Is.EqualTo(15), "One drum sound a recorded press.");
