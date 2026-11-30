@@ -30,7 +30,7 @@ namespace OurTaiko
         {
             if (Instance != null) return Instance;
             // Also handles entering Play mode with scene/domain reload disabled.
-            var existing = FindFirstObjectByType<PlayerInfoController>();
+            var existing = FindAnyObjectByType<PlayerInfoController>();
             if (existing != null) { existing.Initialize(); return Instance; }
             new GameObject(nameof(PlayerInfoController)).AddComponent<PlayerInfoController>();
             return Instance;
@@ -44,6 +44,7 @@ namespace OurTaiko
             if (Instance != null) { Destroy(gameObject); return; }
             Instance = this;
             DontDestroyOnLoad(gameObject);
+            // OurTaikoView_Web: the embedded player keeps no player file; the plate is a guest's.
             UseUnsaved(new PlayerInfo());
         }
 
@@ -59,10 +60,14 @@ namespace OurTaiko
             var info = new PlayerInfo();
             try
             {
-                if (File.Exists(path)) info = PlayerInfo.FromJson(File.ReadAllText(path));
+                if (File.Exists(path))
+                {
+                    info = PlayerInfo.ReadSaved(File.ReadAllText(path), out bool reset);
+                    if (reset) Write(info);
+                }
                 else Write(info);
             }
-            catch (Exception error) { Debug.LogWarning("Ignoring unreadable player info: " + error.Message); }
+            catch (Exception error) { Log.Warn("Settings", "Ignoring unreadable player info: " + error.Message); }
             Apply(info);
         }
 
@@ -105,8 +110,8 @@ namespace OurTaiko
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
             string temporary = FilePath + ".tmp";
             File.WriteAllText(temporary, info.ToJson());
-            if (File.Exists(FilePath)) File.Delete(FilePath);
-            File.Move(temporary, FilePath);
+            if (File.Exists(FilePath)) File.Replace(temporary, FilePath, null);
+            else File.Move(temporary, FilePath);
         }
     }
 }

@@ -11,7 +11,7 @@ namespace OurTaiko.Editor
 {
     public static class WebViewBuild
     {
-        const string Scene = "Assets/Scenes/PracticeScene.unity";
+        const string Scene = "Assets/Scenes/Play/Play.Practice.unity";
         const string AudioRoot = "Assets/OurTaikoWebAudioBuild";
         static double queuedBuildTime;
 

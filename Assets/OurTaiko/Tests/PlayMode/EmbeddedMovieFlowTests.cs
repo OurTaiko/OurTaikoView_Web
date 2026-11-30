@@ -8,7 +8,7 @@ using UnityEngine.TestTools;
 
 namespace OurTaiko.Tests
 {
-    // The background movie on Unity's VideoPlayer (WebMoviePlayer) in the embedded PracticeScene: an
+    // The background movie on Unity's VideoPlayer (WebMoviePlayer) in the embedded Play.Practice: an
     // 8 s 320×180 30 fps H.264 test pattern (Fixtures/Movie~, kept out of the asset import). The
     // browser build reads a blob: URL the same way the Editor reads this path.
     public sealed class EmbeddedMovieFlowTests
@@ -24,7 +24,7 @@ namespace OurTaiko.Tests
             {
                 var bridge = WebPlayerBridge.Instance;
                 typeof(WebPlayerBridge).GetProperty(nameof(WebPlayerBridge.Song)).SetValue(bridge, song);
-                SceneSwitcher.EnsureInstance().ConfigureEmbedded(song, "Oni", true);
+                SceneSwitcher.EnsureInstance().ConfigureEmbedded(new PlayRequest(song, "Oni", true));
                 yield return SceneManager.LoadSceneAsync(SceneSwitcher.PracticeScene);
                 var play = Object.FindAnyObjectByType<PlayScene>();
                 yield return Wait(() => play.Session != null && !SceneSwitcher.Instance.IsInputBlocked);
@@ -32,7 +32,7 @@ namespace OurTaiko.Tests
                 Assert.That(movie, Is.Not.Null);
                 Assert.That(movie.player, Is.InstanceOf<WebMoviePlayer>());
                 Assert.That(movie.HasMovie, Is.True);
-                Assert.That(movie.stageArt.Length, Is.EqualTo(9));
+                Assert.That(movie.stageArt.Select(g => g.name), Is.EquivalentTo(new[] { "Backdrop", "Dancers", "StageUpper", "StageLower", "StageRenda", "StageFooter", "StageCrowd" }));
                 Assert.That(movie.stageArt.All(g => g.alpha == 0), Is.True);
                 Assert.That(movie.laneBackgrounds.All(g => Mathf.Approximately(g.alpha, .4f)), Is.True);
                 yield return Wait(() => movie.player.IsPrepared);

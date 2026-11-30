@@ -57,7 +57,9 @@ namespace OurTaiko
     // raw keyboard events are collected as they arrive; once per frame (before any scene Update)
     // they are merged with the touch/mouse presses on registered DrumPad zones and published
     // as one time-ordered list of presses plus per-key flags. Players[seat] splits the drum
-    // presses by seat; touch and mouse drum zones always strike 1P.
+    // presses by seat; touch and mouse drum zones strike the leading side (Lead:
+    // 1P, or a lone 2P's 2P). Single-player screens read the drum of that side (Player, PlayerKeyDown,
+    // PlayerPresses), so a lone 2P plays on 2P's drum and 1P's drum does nothing for them.
     public static class InputManager
     {
         static readonly int KeyCount = Enum.GetValues(typeof(InputKey)).Length;
@@ -72,10 +74,31 @@ namespace OurTaiko
         static readonly List<DrumPad> pads = new List<DrumPad>();
         static readonly PlayerInput[] players = { new PlayerInput(0), new PlayerInput(1) };
         static bool installed;
+        static readonly List<KeyChange> changes = new List<KeyChange>();
+        static readonly HashSet<Key> sourceHeld = new HashSet<Key>();
+
+        // A keyboard read outside Unity's Keyboard: on iOS the GameController one, which sees the
+        // presses iOS debounces away (GameControllerKeyboard). While it is Active, Unity's Keyboard
+        // is not read, so no key counts twice; without one (or with no keyboard connected) it is.
+        public static IKeyboardSource KeyboardSource { get; set; }
+        static bool SourceActive => KeyboardSource != null && KeyboardSource.Active;
 
         public static IReadOnlyList<PlayerInput> Players => players;
         public static PlayerInput P1 => players[0];
         public static PlayerInput P2 => players[1];
+        // The side that leads the single-player screens, as SceneSwitcher.Lead sets it: a lone
+        // player's own side, 1P with two players.
+        public static Side Lead { get; set; }
+        // The drum of the leading side.
+        public static PlayerInput Player => players[Lead.Index()];
+        // A single-player screen's key: a drum face (LeftDon..RightKa) of the player's own drum, or
+        // a shared key (Confirm, Back, the menu keys).
+        public static bool PlayerKeyDown(InputKey key) => key <= InputKey.RightKa ? Player.GetKeyDown(key) : GetKeyDown(key);
+        // This frame's presses a single-player screen reads, in order: the shared keys and the
+        // player's own drum, named by face. Filled once a frame with the seats' presses (the side a
+        // lone player sits on changes only as Entry is left).
+        public static IReadOnlyList<InputPress> PlayerPresses => playerFrame;
+        static readonly List<InputPress> playerFrame = new List<InputPress>();
 
         // Presses of this frame in the order they happened.
         public static IReadOnlyList<InputPress> PressesThisFrame => frame;
@@ -107,6 +130,8 @@ namespace OurTaiko
             bindings[(int)key] = (Key[])keys.Clone();
         }
         public static IReadOnlyList<Key> GetBinding(InputKey key) => bindings[(int)key];
+        // The logical key a physical key drives, if any.
+        public static bool TryGetAction(Key physical, out InputKey key) => reverse.TryGetValue(physical, out key);
 
         // On-screen drum zones, hit-tested against touches and the mouse in OnPreUpdate.
         internal static void RegisterPad(DrumPad pad) { if (!pads.Contains(pad)) pads.Add(pad); }
@@ -115,23 +140,31 @@ namespace OurTaiko
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
-            pending.Clear(); frame.Clear(); pads.Clear();
+            pending.Clear(); frame.Clear(); playerFrame.Clear(); pads.Clear();
             foreach (var player in players) player.frame.Clear();
             Array.Clear(pressedThisFrame, 0, KeyCount); Array.Clear(held, 0, KeyCount);
             Array.Clear(recorded, 0, KeyCount);
             DrumDelay = 0;
+            Lead = Side.P1;
         }
 
         internal static void Initialize()
         {
-            if (!installed) { InputSystem.onEvent += OnInputEvent; installed = true; }
+            if (!installed)
+            {
+                InputSystem.onEvent += OnInputEvent;
+                installed = true;
+                KeyboardSource ??= GameControllerKeyboard.Create();
+            }
+            InputLog.Install();
         }
 
         // Runs while the Input System processes events, before the key state is written,
         // so `isPressed` still holds the previous state and the call order is the press order.
         static void OnInputEvent(InputEventPtr eventPtr, InputDevice device)
         {
-            if (!(device is Keyboard keyboard)) return;
+            InputLog.OnEvent(eventPtr, device);
+            if (!(device is Keyboard keyboard) || SourceActive) return;
             if (InputState.currentUpdateType == InputUpdateType.Editor) return;
             if (!eventPtr.IsA<StateEvent>() && !eventPtr.IsA<DeltaStateEvent>()) return;
             foreach (var pair in reverse)
@@ -152,7 +185,12 @@ namespace OurTaiko
             frame.Clear();
             Array.Clear(pressedThisFrame, 0, KeyCount);
             Array.Clear(held, 0, KeyCount);
-            PollKeyboard();
+            if (SourceActive) PollSource(KeyboardSource);
+            else
+            {
+                DiscardSource();
+                PollKeyboard();
+            }
             PollPads();
             Array.Clear(recorded, 0, KeyCount);
             PublishDue(InputState.currentTime);
@@ -163,8 +201,14 @@ namespace OurTaiko
         static void SplitBySeat()
         {
             foreach (var player in players) player.frame.Clear();
+            playerFrame.Clear();
             foreach (var press in frame)
-                if (press.Key.IsDrum()) players[press.Key.Seat()].frame.Add(new InputPress(press.Key.Face(), press.Time));
+            {
+                if (!press.Key.IsDrum()) { playerFrame.Add(press); continue; }
+                var face = new InputPress(press.Key.Face(), press.Time);
+                players[press.Key.Seat()].frame.Add(face);
+                if (press.Key.Seat() == Lead.Index()) playerFrame.Add(face);
+            }
         }
 
         // Forgets the drum presses still waiting out DrumDelay.
@@ -180,6 +224,7 @@ namespace OurTaiko
                 if (press.Key.IsDrum() && now - press.Time < DrumDelay) { pending[kept++] = press; continue; }
                 pressedThisFrame[(int)press.Key] = true;
                 frame.Add(press);
+                InputLog.Publish(press, now);
             }
             pending.RemoveRange(kept, pending.Count - kept);
         }
@@ -198,8 +243,40 @@ namespace OurTaiko
                     pressed |= control.wasPressedThisFrame;
                 }
                 // Fallback if an event was missed: keep the press, ordered after the recorded ones.
-                if (pressed && !recorded[i]) pending.Add(new InputPress((InputKey)i, InputState.currentTime));
+                if (pressed && !recorded[i])
+                {
+                    pending.Add(new InputPress((InputKey)i, InputState.currentTime));
+                    InputLog.Poll((InputKey)i);
+                }
             }
+        }
+
+        // Every key-down the source reports is a press, stamped on the Input System clock.
+        static void PollSource(IKeyboardSource source)
+        {
+            changes.Clear();
+            source.Drain(changes);
+            double offset = InputState.currentTime - source.Now;
+            foreach (var change in changes)
+            {
+                bool bound = reverse.TryGetValue(change.Key, out var key);
+                InputLog.Source(change, bound ? key : (InputKey?)null, change.Time + offset);
+                if (!change.Down) { sourceHeld.Remove(change.Key); continue; }
+                sourceHeld.Add(change.Key);
+                if (bound) pending.Add(new InputPress(key, change.Time + offset));
+            }
+            foreach (var physical in sourceHeld)
+                if (reverse.TryGetValue(physical, out var key)) held[(int)key] = true;
+        }
+
+        // Changes that arrived while the source was not read (no keyboard connected) are stale.
+        static void DiscardSource()
+        {
+            sourceHeld.Clear();
+            if (KeyboardSource == null) return;
+            changes.Clear();
+            KeyboardSource.Drain(changes);
+            changes.Clear();
         }
 
         static void PollPads()
@@ -208,20 +285,21 @@ namespace OurTaiko
             var touchscreen = Touchscreen.current;
             if (touchscreen != null)
                 foreach (var touch in touchscreen.touches)
-                    PollPointer(touch.press, touch.position.ReadValue(), touch.startTime.ReadValue());
+                    PollPointer(touch.press, touch.position.ReadValue(), touch.startTime.ReadValue(), touchscreen);
             var mouse = Mouse.current;
-            if (mouse != null) PollPointer(mouse.leftButton, mouse.position.ReadValue(), mouse.lastUpdateTime);
+            if (mouse != null) PollPointer(mouse.leftButton, mouse.position.ReadValue(), mouse.lastUpdateTime, mouse);
         }
 
-        static void PollPointer(ButtonControl button, Vector2 position, double time)
+        static void PollPointer(ButtonControl button, Vector2 position, double time, InputDevice device)
         {
             bool pressed = button.wasPressedThisFrame;
             if (!pressed && !button.isPressed) return;
             foreach (var pad in pads)
             {
                 if (!pad.TryHit(position, out var key)) continue;
+                key = key.OfSeat(Lead.Index());
                 held[(int)key] = true;
-                if (pressed) { pending.Add(new InputPress(key, time)); pad.Press(); }
+                if (pressed) { pending.Add(new InputPress(key, time)); pad.Press(key); InputLog.Pad(key, device, time); }
                 return;
             }
         }

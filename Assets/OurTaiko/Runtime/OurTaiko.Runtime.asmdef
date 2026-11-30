@@ -2,6 +2,7 @@
   "name": "OurTaiko.Runtime",
   "rootNamespace": "OurTaiko",
   "references": [
+    "OurTaiko.Core",
     "OurTaiko.TjaParser",
     "Unity.TextMeshPro",
     "Unity.ugui",
@@ -13,6 +14,8 @@
     "ManagedBass.BassAac",
     "ManagedBass.BassOpus",
     "ManagedBass.BassFx",
-    "Gilzoide.SqliteNet"
+    "Gilzoide.SqliteNet",
+    "Unity.Localization",
+    "Unity.ResourceManager"
   ]
 }

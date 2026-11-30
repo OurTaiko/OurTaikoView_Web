@@ -5,7 +5,7 @@ using UnityEngine;
 namespace OurTaiko
 {
     // Global settings holder, created before the first scene and kept across loads like
-    // PlayerInfoController. Reads settings.json (persistentDataPath) once, writes it on every change
+    // PlayerInfoController. Reads settings.json (GamePaths.Root) once, writes it on every change
     // and tells listeners through Changed.
     public sealed class SettingManager : MonoBehaviour
     {
@@ -27,7 +27,7 @@ namespace OurTaiko
         {
             if (Instance != null) return Instance;
             // Also handles entering Play mode with scene/domain reload disabled.
-            var existing = FindFirstObjectByType<SettingManager>();
+            var existing = FindAnyObjectByType<SettingManager>();
             if (existing != null) { existing.Initialize(); return Instance; }
             new GameObject(nameof(SettingManager)).AddComponent<SettingManager>();
             return Instance;
@@ -41,6 +41,7 @@ namespace OurTaiko
             if (Instance != null) { Destroy(gameObject); return; }
             Instance = this;
             DontDestroyOnLoad(gameObject);
+            // OurTaikoView_Web keeps no settings file: the defaults, unsaved.
             var settings = new GameSettings();
             // The browser player outputs through Web Audio; the Editor keeps Unity audio (no native libraries).
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -69,7 +70,7 @@ namespace OurTaiko
                 if (File.Exists(path)) settings = GameSettings.FromJson(File.ReadAllText(path));
                 else Write(settings);
             }
-            catch (Exception error) { Debug.LogWarning("Ignoring unreadable settings: " + error.Message); }
+            catch (Exception error) { Log.Warn("Settings", "Ignoring unreadable settings: " + error.Message); }
             Apply(settings);
         }
 
@@ -79,6 +80,10 @@ namespace OurTaiko
             Write(settings);
             Apply(settings);
         }
+
+        // Applies without writing, for a change that is still going on (a slider being dragged):
+        // the caller calls Set once the gesture ends, so the file is not rewritten every frame.
+        public void Stage(GameSettings settings) => Apply(settings?.Clone() ?? new GameSettings());
 
         // Tests use settings that are never written to the player's file.
         public void UseUnsaved(GameSettings settings)
@@ -90,7 +95,18 @@ namespace OurTaiko
         void Apply(GameSettings settings)
         {
             Settings = settings;
+            if (Log.MinimumLevel != settings.general.LogLevel)
+            {
+                Log.MinimumLevel = settings.general.LogLevel;
+                Log.Info("Log", "Log level: " + Log.MinimumLevel);
+            }
+            if (InputLog.Enabled != settings.general.inputLog)
+            {
+                InputLog.Enabled = settings.general.inputLog;
+                Log.Info(InputLog.Tag, "Input log " + (InputLog.Enabled ? "on" : "off"));
+            }
             Settings.general.keyboard.Apply();
+            L10n.SetLanguage(settings.general.Language);
             Changed?.Invoke(Settings);
         }
 

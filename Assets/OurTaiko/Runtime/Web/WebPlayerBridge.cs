@@ -133,9 +133,9 @@ namespace OurTaiko
             Song.moviePath = string.IsNullOrEmpty(value.movieUrl) ? null : value.movieUrl;
             var switcher = SceneSwitcher.EnsureInstance();
             while (switcher.IsSwitching) yield return null;
-            switcher.ConfigureEmbedded(Song, value.course, value.autoPlay);
-            // After ConfigureEmbedded, which clears it; PlayScene.TakeReplay reads it on Start.
-            switcher.Replay = value.replay ? ReadReplay(value.replayData) : null;
+            switcher.ConfigureEmbedded(value.replay
+                ? PlayRequest.Watch(Song, value.course, ReadReplay(value.replayData))
+                : new PlayRequest(Song, value.course, value.autoPlay));
             var transition = switcher.SwitchSceneAsync(SceneSwitcher.PracticeScene);
             while (!transition.IsCompleted) yield return null;
             Release(old);
@@ -187,7 +187,7 @@ namespace OurTaiko
         {
             CancelLoading(); player?.EmbeddedStop(); player = null; ready = false;
             var old = Song; Song = null;
-            SceneSwitcher.EnsureInstance().ConfigureEmbedded(null, null, false);
+            SceneSwitcher.EnsureInstance().ConfigureEmbedded(null);
             Release(old); Emit("exit");
         }
         void Fail(string code, string detail = null)

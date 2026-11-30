@@ -4,7 +4,7 @@ namespace OurTaiko
 {
     // What a PlayerLane needs from the scene that drives it: the note and judgment art, the drum
     // and pop sounds, the shared kusudama, and the play clock. PlayScene (single, double, practice)
-    // and DanPlayScene (段位道場) derive from it; each keeps its own clock, music and flow.
+    // and Play.Dan (段位道場) derive from it; each keeps its own clock, music and flow.
     public abstract class PlaySceneBase : MonoBehaviour
     {
         [Tooltip("1P's lane: the LaneViews on NoteLane. DoublePlayScene's 2P is PlayScene.secondLane.")]
@@ -18,8 +18,10 @@ namespace OurTaiko
         public HitSoundLibrary hitSounds;
         public Sprite[] laneDifficultySprites;
         public Sprite[] noteSprites;
-        [Tooltip("Nijiiro expression frame 1, indexed by NoteKind like noteSprites; alternates every eighth note at 50 combo.")]
+        [Tooltip("Nijiiro second face, indexed by NoteKind like noteSprites: the open mouth of a small note, the closed mouth of a big one. Notes open and close together every eighth note from 10 combo, every sixteenth from 50.")]
         public Sprite[] alternateNoteSprites;
+        [Tooltip("Nijiiro angry face, indexed by NoteKind; alternates with the closed face every sixteenth from 100 combo. Empty where the art has none (the open mouth is used).")]
+        public Sprite[] angryNoteSprites;
         public Sprite[] rollBodySprites, rollTailSprites;
         public Sprite balloonTailSprite;
         public Sprite[] mojiSprites;
@@ -37,5 +39,8 @@ namespace OurTaiko
         // The lane backgrounds' opacity under the background movie (BackgroundMovieView.LaneAlpha;
         // 1 without one). #LANE_ALPHA is multiplied by it.
         internal virtual float MovieLaneAlpha => 1;
+        // A drumroll of this seat was hit (the backdrop throws its drumroll effect).
+        internal virtual void StageJudged(int seat, bool missed, double bpm) { }
+        internal virtual void DrumrollHit(int seat) { }
     }
 }

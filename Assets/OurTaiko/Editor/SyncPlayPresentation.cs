@@ -7,11 +7,11 @@ using UnityEngine.Video;
 
 namespace OurTaiko.Editor
 {
-    // PracticeScene is OurTaikoPlay's, copied verbatim with the assets it references (same GUIDs).
+    // Play.Practice is OurTaikoPlay's scene, copied verbatim with the assets it references (same GUIDs).
     // What the Web player does differently in it is applied here, after each copy.
     public static class SyncPlayPresentation
     {
-        const string Scene = "Assets/Scenes/PracticeScene.unity";
+        const string Scene = "Assets/Scenes/Play/Play.Practice.unity";
 
         public static void Apply() => ApplyBackgroundMovie();
 
@@ -48,7 +48,7 @@ namespace OurTaiko.Editor
                 EditorUtility.SetDirty(play);
                 EditorSceneManager.MarkSceneDirty(scene);
                 EditorSceneManager.SaveScene(scene);
-                Debug.Log("PracticeScene: " + root.name + " plays through WebMoviePlayer (" + removed + " missing scripts removed)");
+                Debug.Log("Play.Practice: " + root.name + " plays through WebMoviePlayer (" + removed + " missing scripts removed)");
             }
             finally { if (setup.Any(s => s.isLoaded && s.isActive)) EditorSceneManager.RestoreSceneManagerSetup(setup); }
         }

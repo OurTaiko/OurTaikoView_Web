@@ -87,7 +87,7 @@ namespace OurTaiko
         {
             ReleaseMain(); song = value; source.clip = value.music; fade = 1; SetGroup(AudioGroup.Track);
             if (!engine.Native) return;
-            main = value.TakePreparedAudio();
+            main = (NativeAudioSample)value.TakePreparedAudio();
 #if UNITY_WEBGL && !UNITY_EDITOR
             if (main == null && value.webAudioBuffer != 0) main = NativeAudioSample.FromWebBuffer(value.webAudioBuffer, engine, true, gameplay);
 #endif

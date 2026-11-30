@@ -23,7 +23,7 @@ namespace OurTaiko.Tests
                 var bridge = WebPlayerBridge.Instance;
                 Assert.That(bridge, Is.Not.Null);
                 typeof(WebPlayerBridge).GetProperty(nameof(WebPlayerBridge.Song)).SetValue(bridge, song);
-                SceneSwitcher.EnsureInstance().ConfigureEmbedded(song, "Oni", autoPlay);
+                SceneSwitcher.EnsureInstance().ConfigureEmbedded(new PlayRequest(song, "Oni", autoPlay));
                 yield return SceneManager.LoadSceneAsync(SceneSwitcher.PracticeScene);
                 var play = Object.FindFirstObjectByType<PlayScene>();
                 double deadline = Time.realtimeSinceStartupAsDouble + 15;
@@ -60,7 +60,7 @@ namespace OurTaiko.Tests
                 Assert.That(play.Session.Score, Is.Zero);
                 Assert.That(badge.rank.DisplayedRank, Is.EqualTo(ScoreRank.None));
                 Assert.That(badge.rank.image.enabled, Is.False);
-                play.MovePractice(1);
+                play.Practice.Move(1);
                 Assert.That(play.Session.KiwamiThreshold, Is.EqualTo(1000020));
                 Assert.That(badge.rank.DisplayedRank, Is.EqualTo(ScoreRank.None));
                 badge.ShowScore(500000, 100);

@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using UnityEngine;
 
@@ -13,7 +14,11 @@ namespace OurTaiko
         static double frameTime, audioFrameTime;
 
         public static double Realtime => (Stopwatch.GetTimestamp() - origin) / (double)Stopwatch.Frequency;
-        public static double AudioNow => AudioEngine.EnsureInstance().Native ? Realtime : AudioSettings.dspTime;
+        // The clock playback is scheduled on, when it is not Realtime. OurTaikoView_Web: AudioEngine sets
+        // it for Unity audio (the Editor), which runs on AudioSettings.dspTime; null for Web Audio.
+        public static Func<double> AudioClock { get; set; }
+        // BASS has no scheduled start; AudioBus starts playback when this clock reaches the time.
+        public static double AudioNow => AudioClock?.Invoke() ?? Realtime;
         public static double FrameTime
         {
             get
@@ -24,6 +29,7 @@ namespace OurTaiko
                 return frameTime;
             }
         }
+        // Song progress in the playback clock's domain; the same value as FrameTime with BASS.
         public static double AudioFrameTime
         {
             get { UpdateFrame(); return audioFrameTime; }
@@ -35,14 +41,17 @@ namespace OurTaiko
             origin = Stopwatch.GetTimestamp();
             sampledFrame = -1;
             frameTime = audioFrameTime = 0;
+            AudioClock = null;
         }
 
-        internal static void UpdateFrame()
+        // Samples this frame's time once; later calls in the same frame change nothing. GameLoop
+        // calls it first thing every frame, before input is collected.
+        public static void UpdateFrame()
         {
             if (sampledFrame == Time.frameCount) return;
             sampledFrame = Time.frameCount;
             frameTime = Realtime;
-            audioFrameTime = AudioEngine.EnsureInstance().Native ? frameTime : AudioSettings.dspTime;
+            audioFrameTime = AudioClock?.Invoke() ?? frameTime;
         }
     }
 }

@@ -37,7 +37,7 @@ namespace OurTaiko.Tests
         [Test]
         public void PracticeSceneUsesAPrefabInstanceAtTheJudgePoint()
         {
-            var scene = EditorSceneManager.OpenPreviewScene("Assets/Scenes/PracticeScene.unity");
+            var scene = EditorSceneManager.OpenPreviewScene("Assets/Scenes/Play/Play.Practice.unity");
             try
             {
                 var play = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<PlayScene>(true)).Single();
@@ -59,6 +59,7 @@ namespace OurTaiko.Tests
                 Assert.That(ring.parent, Is.SameAs(play.firstLane.judgment.transform.parent));
                 Assert.That(ring.anchoredPosition, Is.EqualTo(new Vector2(450, 58)));
                 Assert.That(ring.GetComponentInParent<Canvas>().sortingOrder, Is.GreaterThan(play.firstLane.mojiLayer.GetComponent<UnityEngine.Rendering.SortingGroup>().sortingOrder));
+                Assert.That(ring.GetComponentInParent<Canvas>().sortingOrder, Is.GreaterThan(PlayScene.SoulGaugeOrder));
                 Assert.That(ring.GetSiblingIndex(), Is.GreaterThan(ring.parent.Find("PlayerCover").GetSiblingIndex()));
                 Assert.That(ring.GetSiblingIndex() + 1, Is.EqualTo(ring.parent.Find("Drum").GetSiblingIndex()));
             }

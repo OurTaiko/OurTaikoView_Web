@@ -22,7 +22,7 @@ namespace OurTaiko.Tests
                 var bridge = WebPlayerBridge.Instance;
                 Assert.That(bridge, Is.Not.Null);
                 typeof(WebPlayerBridge).GetProperty(nameof(WebPlayerBridge.Song)).SetValue(bridge, song);
-                SceneSwitcher.EnsureInstance().ConfigureEmbedded(song, "Oni", false);
+                SceneSwitcher.EnsureInstance().ConfigureEmbedded(new PlayRequest(song, "Oni", false));
                 yield return SceneManager.LoadSceneAsync(SceneSwitcher.PracticeScene);
                 var play = Object.FindFirstObjectByType<PlayScene>();
                 double deadline = Time.realtimeSinceStartupAsDouble + 15;

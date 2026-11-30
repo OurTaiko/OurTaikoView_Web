@@ -70,7 +70,7 @@ namespace OurTaiko
         public int BaseScore => scoring.BaseScore;
         public int Combo { get; private set; }
         public int MaxCombo { get; private set; }
-        double expressionEighthStart = double.PositiveInfinity, expressionSixteenthStart = double.PositiveInfinity;
+        double expressionOpenStart = double.PositiveInfinity, expressionFastStart = double.PositiveInfinity, expressionAngryStart = double.PositiveInfinity;
         public int Good { get; private set; }
         public int Ok { get; private set; }
         public int Bad { get; private set; }
@@ -148,7 +148,7 @@ namespace OurTaiko
             kusudamas = new Kusudama[chart.Notes.Count];
             for (int i = 0; i < chart.Notes.Count; i++)
                 if (chart.Notes[i].Kind == NoteKind.Kusudama) kusudamas[i] = new Kusudama(this, i);
-            var statistics = new ChartStatistics(chart);
+            var statistics = ShinuchiScoring.Of(chart);
             scoring = new ShinuchiScore(statistics);
             gauge = new SoulGauge(statistics.RouteNotes, chart.Course, chart.Level);
             branchCounter = new BranchCounter(branchFeed);
@@ -279,7 +279,7 @@ namespace OurTaiko
         }
 
         public int NoteExpressionFrame(double time, bool preview = false) => NoteExpression.Frame(
-            BeatAt(time, preview), Combo, expressionEighthStart, expressionSixteenthStart);
+            BeatAt(time, preview), Combo, expressionOpenStart, expressionFastStart, expressionAngryStart);
 
         bool IsActive(int branchId, BranchRoute route) => branchId < 0 || selectedRoutes[branchId] == (int)route;
         // The route whose soul gauge increments a note uses (OpenTaiko UpdateGauge): its own inside
@@ -355,7 +355,7 @@ namespace OurTaiko
             {
                 if (auto && time >= practiceStart)
                 {
-                    int expected = (int)(Math.Max(0, Math.Min(time, note.EndTime) - Math.Max(note.Time, practiceStart)) * 15) + 1;
+                    int expected = AutoLongHits(note, time, practiceStart);
                     while (!resolved[i] && longHits[i] < expected) HitLong(i, time);
                 }
                 if (time > note.EndTime && !resolved[i]) { resolved[i] = true; Version++; }
@@ -369,13 +369,35 @@ namespace OurTaiko
         }
 
         // How many hits Advance(time, true) will have made on long note `i` by `time`, counted from
-        // its start (the same 15 a second; a balloon stops at its count).
+        // its start (a balloon stops at its count).
         public int AutoLongHitsBy(int i, double time)
         {
             var note = Chart.Notes[i];
             if (!note.IsLong || note.Time > time || time < practiceStart) return 0;
-            int hits = (int)(Math.Max(0, Math.Min(time, note.EndTime) - Math.Max(note.Time, practiceStart)) * 15) + 1;
+            int hits = AutoLongHits(note, time, practiceStart);
             return note.IsBalloon && kusudamas[i] == null ? Math.Min(hits, note.BalloonHits) : hits;
+        }
+
+        public const double AutoRollRate = 15, AutoBalloonMaxRate = 60;
+
+        // Autoplay strikes a drumroll AutoRollRate times a second from its start (or the practice
+        // start), the first hit on the start. A balloon or kusudama is struck evenly so that its last
+        // needed hit lands on the tail, however slow that is, but never faster than AutoBalloonMaxRate
+        // (a denser one stays unbroken). A kusudama paces on its own count: two autoplay seats sharing
+        // one break it together on the tail. A count of 1 breaks on the first hit; 0 never breaks.
+        public static double AutoLongRate(ChartNote note, double start)
+        {
+            if (!note.IsBalloon || note.BalloonHits <= 1) return AutoRollRate;
+            double length = note.EndTime - start;
+            if (length <= 0) return AutoBalloonMaxRate;
+            return Math.Min(AutoBalloonMaxRate, (note.BalloonHits - 1) / length);
+        }
+
+        public static int AutoLongHits(ChartNote note, double time, double practiceStart)
+        {
+            double start = Math.Max(note.Time, practiceStart);
+            // The epsilon keeps a hit due exactly on a time (the tail above all) from rounding away.
+            return (int)(Math.Max(0, Math.Min(time, note.EndTime) - start) * AutoLongRate(note, start) + 1e-9) + 1;
         }
 
         public Judgment Hit(bool ka, double time)
@@ -550,7 +572,7 @@ namespace OurTaiko
         {
             resolved[i] = exploded[i] = true; Version++;
             MinesHit++; Combo = 0;
-            expressionEighthStart = expressionSixteenthStart = double.PositiveInfinity;
+            expressionOpenStart = expressionFastStart = expressionAngryStart = double.PositiveInfinity;
             gauge.ApplyMine();
             Judged?.Invoke(i, Judgment.Bad);
         }
@@ -561,15 +583,16 @@ namespace OurTaiko
             if (result == Judgment.Bad)
             {
                 Bad++; Combo = 0;
-                expressionEighthStart = expressionSixteenthStart = double.PositiveInfinity;
+                expressionOpenStart = expressionFastStart = expressionAngryStart = double.PositiveInfinity;
             }
             else
             {
                 if (Chart.Notes[i].IsAdLib) { if (result == Judgment.Good) AdLibGood++; else AdLibOk++; }
                 else if (result == Judgment.Good) Good++; else Ok++;
                 Combo++; MaxCombo = Math.Max(MaxCombo, Combo);
-                if (Combo == 50) expressionEighthStart = NoteExpression.StartBeat(Chart.Notes[i].Beat);
-                if (Combo == 150) expressionSixteenthStart = NoteExpression.StartBeat(Chart.Notes[i].Beat);
+                if (Combo == NoteExpression.OpenCombo) expressionOpenStart = NoteExpression.StartBeat(Chart.Notes[i].Beat);
+                if (Combo == NoteExpression.FastCombo) expressionFastStart = NoteExpression.StartBeat(Chart.Notes[i].Beat);
+                if (Combo == NoteExpression.AngryCombo) expressionAngryStart = NoteExpression.StartBeat(Chart.Notes[i].Beat);
             }
             int points = scoring.ApplyJudgment(result);
             gauge.ApplyJudgment(result, GaugeRoute(i));

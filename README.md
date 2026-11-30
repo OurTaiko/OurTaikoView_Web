@@ -1,6 +1,8 @@
 # OurTaikoView_Web
 
-独立的 Unity WebAssembly 谱面播放器，来源于相邻 OurTaikoPlay 的 PracticeScene。Unity 6000.3.25f1，URP 17.3.0。原项目不受修改。
+独立的 Unity WebAssembly 谱面播放器，来源于相邻 OurTaikoPlay 的练习场景 `Play.Practice`（`Assets/Scenes/Play/`）。Unity 6000.6.8f1。原项目不受修改。
+
+画面与游戏一致：练习用的背景（舞台集 PRACTICE）、默认的小咚（不登录，不下载账号的外观与名牌套装）；界面文字按浏览器语言显示中文、日文或英文（Unity Localization，字符串表经 Addressables 随构建放在 `StreamingAssets/`，浏览器里异步载入）。
 
 ## 模式
 
@@ -18,7 +20,7 @@ unity run . --timeout 1800 -- -buildTarget WebGL -executeMethod OurTaiko.Editor.
 sh scripts/install-player.sh ../Fanmade/frontend
 ```
 
-产物为 `Builds/Web` 整个目录，构建报告 `Builds/report.json`。构建工具通过 Editor API 清理非 PracticeScene 的场景及无关美术依赖，保留场景序列化引用。
+产物为 `Builds/Web` 整个目录，构建报告 `Builds/report.json`。构建工具通过 Editor API 清理 `Play.Practice` 以外的场景及无关美术依赖，保留场景序列化引用。
 
 Fanmade 直接将构建产物保存于 `public/player/<内容哈希>/`，`.unityweb` 大文件使用 Git LFS。安装脚本同时更新前端 `public/player-build.json`，固定入口和各文件 SHA-256；前端构建校验文件完整性，避免发布 LFS 指针。内容哈希目录避免浏览器混用不同版本的缓存。
 
@@ -46,7 +48,7 @@ iframe URL 的 `parentOrigin` 参数指定允许发送命令的宿主来源，�
 
 ## 与主仓库同步
 
-共享玩法同步基线为 OurTaikoPlay `1183c5c`。同步范围、Web 保留差异及验证记录见 [SharedCodeSync.md](https://github.com/OurTaiko/OurTaikoLogs/blob/main/OurTaikoView_Web/Documentation/SharedCodeSync.md)。
+共享玩法同步基线为 OurTaikoPlay `5bed9c02`。同步范围、Web 保留差异及验证记录见 [SharedCodeSync.md](https://github.com/OurTaiko/OurTaikoLogs/blob/main/OurTaikoView_Web/Documentation/SharedCodeSync.md)。
 
 ## 开发与发布记录
 

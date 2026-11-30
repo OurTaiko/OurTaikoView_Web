@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using TMPro;
@@ -8,75 +9,104 @@ using UnityEngine.SceneManagement;
 
 namespace OurTaiko
 {
-    // How a switch covers the screen: the default dark fade, or the Nijiiro song-loading curtain.
-    public enum TransitionStyle { Fade, Curtain }
+    // How a switch covers the screen. OurTaikoView_Web has only the dark fade: no song-loading curtain
+    // and no 段位道場 cover, as the embedded player never leaves its practice scene for another song.
+    public enum TransitionStyle { Fade }
+
+    // One seat's part of a finished play, for the result screen: its result and the record saved and
+    // uploaded with it (null: not kept, as a ghost's lane).
+    public readonly struct SeatResult
+    {
+        public readonly PlayResult Result;
+        public readonly Online.PlayRecord Record;
+
+        public SeatResult(PlayResult result, Online.PlayRecord record)
+        {
+            Result = result;
+            Record = record;
+        }
+    }
 
     // Global UI control, created before the first scene and retained across every load.
     public sealed partial class SceneSwitcher : MonoBehaviour
     {
-        public const string GameScene = "SinglePlayScene";
-        public const string PracticeScene = "PracticeScene";
+        public const string GameScene = "Play.Single";
+        public const string PracticeScene = "Play.Practice";
         // Both seats play here once 2P has joined (issue #5).
-        public const string DoublePlayScene = "DoublePlayScene";
+        public const string DoublePlayScene = "Play.Double";
         public bool PracticeMode { get; set; }
-        // 2P joined with a don on Entry or SongSelect. Practice is single-player and ignores it.
-        public bool TwoPlayers { get; set; }
-        public bool PlaysTwo => TwoPlayers && !PracticeMode;
-        public string SelectedPlayScene => PracticeMode ? PracticeScene : TwoPlayers ? DoublePlayScene : GameScene;
+        // The sides with a player this credit: 1P, 2P (a player who joined alone with the 2P drum on
+        // Entry) or both. Entry seats them as it is left, and 2P may join a lone 1P in song select. A
+        // switcher that never passed Entry (a scene opened directly) has one player, on 1P.
+        public IReadOnlyCollection<Side> Seated => seated;
+        readonly HashSet<Side> seated = new HashSet<Side> { Side.P1 };
+        public bool IsSeated(Side side) => seated.Contains(side);
+        // The side that leads what there is one of: a lone player's own side, 1P when two play. Its
+        // drum works the menus and every single-player mode, and its options, account and nameplate
+        // are the lone player's. InputManager.Lead follows it.
+        public Side Lead => seated.Contains(Side.P1) ? Side.P1 : Side.P2;
+
+        // Seats these sides, and only these (1P alone when none is given).
+        public void SetSeats(params Side[] sides)
+        {
+            seated.Clear();
+            foreach (var side in sides) seated.Add(side);
+            if (seated.Count == 0) seated.Add(Side.P1);
+            InputManager.Lead = Lead;
+        }
+
+        // A side joins the players already seated.
+        public void Seat(Side side)
+        {
+            seated.Add(side);
+            InputManager.Lead = Lead;
+        }
+
+        // A single-player mode: the leading player stays, the other leaves (a lone 2P stays 2P).
+        public void SeatLeadAlone() => SetSeats(Lead);
+        public string SelectedPlayScene => PracticeMode ? PracticeScene : seated.Count == 2 ? DoublePlayScene : GameScene;
         public static bool IsPlayScene(string scene) => scene == GameScene || scene == PracticeScene || scene == DoublePlayScene;
-        public const string SongSelectScene = "SongSelect", ResultScene = "Result", EntryScene = "Entry";
+        public const string SongSelectScene = "CourseSelect.Enso", ResultScene = "Result.Enso", EntryScene = "Entry";
         // The first scene and where Back falls back to.
         public const string MenuScene = EntryScene;
         public const string SongLoadingScene = "SongLoadingScene";
+        // The ゲーム設定 board's scene value in Entry; the board opens the settings overlay.
         public const string SettingScene = "GlobalSettingScene";
-        // Online server login, between Entry's 演奏ゲーム and SongSelect.
-        public const string ServerLoginScene = "ServerLogin";
+        // The first scene: the title card shown while the built-in servers connect.
+        public const string PresentedScene = "Presented";
         public static SceneSwitcher Instance { get; private set; }
         public static Camera MainCamera { get; private set; }
         public static string CurrentScene { get; private set; } = "";
         public static string LastScene { get; private set; } = "";
         public static event EventHandler<(string NewScene, string OldScene)> OnSceneChanged;
+        // The scene the last switch left (CourseSelect.Dan plays its whole door intro only after Entry).
+        public string FromScene { get; private set; } = "";
 
         [SerializeField] CanvasGroup transition;
         [SerializeField] TMP_Text loadingText;
-        [SerializeField] SongTransition songTransition;
         [SerializeField, Min(0.01f)] float closeDuration = 0.9f;
         [SerializeField, Min(0.01f)] float openDuration = 0.8f;
 
-        public SongDefinition SelectedSong { get; private set; }
-        // TJA COURSE value chosen on the song list; null plays the SongDefinition's own course.
-        public string SelectedCourse { get; private set; }
-        public bool AutoPlay { get; private set; }
-        // 2P's own course and オート on the same song (DoublePlayScene).
-        public string SelectedCourse2P { get; private set; }
-        public bool AutoPlay2P { get; private set; }
-        public string CourseOf(int seat) => seat == 1 ? SelectedCourse2P : SelectedCourse;
-        // The side each seat plays (ChartSide), decided by Select from SeatBlocks before the play:
-        // the chart is that block and the result uploads to it.
-        public string SelectedSide { get; private set; } = "single";
-        public string SelectedSide2P { get; private set; } = "p2";
-        public string SideOf(int seat) => seat == 1 ? SelectedSide2P : SelectedSide;
-        // A recorded play for the practice scene to show instead of a play (PlayScene.Replay.cs). Set
-        // after Select, which clears it; it stays for restarts of that song.
-        public Online.PlayRecord Replay { get; set; }
-        public bool AutoPlayOf(int seat) => seat == 1 ? AutoPlay2P : AutoPlay;
+        // What the play scenes play (PlayRequest): set by Play, PlayDan and the play mode switch, or by
+        // Select for a play scene opened directly. It stays for restarts; null before the first.
+        public PlayRequest Request { get; private set; }
         // Scene that started the current song; Back and the result screen return there.
         public string ReturnScene { get; private set; } = MenuScene;
-        public PlayResult LastResult { get; private set; }
-        // 2P's result of the last two-player play; null after a single-player one.
-        public PlayResult LastResult2P { get; private set; }
+        // Each seat's result of the last play, in its board's place: 1P's first (a ghost battle: the
+        // lane above first). Null for a seat the play did not have.
+        public PlayResult ResultOf(int seat) => seat < lastResults.Length ? lastResults[seat] : null;
+        PlayResult[] lastResults = Array.Empty<PlayResult>();
         // Consumed once by ResultScene; reopening a result must not save or upload it again.
         SongDefinition completedSong;
-        Online.PlayRecord completedRecord, completedRecord2P;
-        // global_data.last_difficulty / songs_played for the single local player.
-        public int LastDifficulty { get; set; } = -1;
-        public int LastDifficulty2P { get; set; } = -1;
+        Online.PlayRecord[] completedRecords = Array.Empty<Online.PlayRecord>();
+        // global_data.last_difficulty for each seat (the course its cursor starts on); songs_played
+        // for the credit.
+        public int[] LastDifficulty { get; } = { -1, -1 };
         public int SongsPlayed { get; private set; }
         public bool IsSwitching { get; private set; }
-        public bool IsCovered => IsCurtainClosed || (transition != null && transition.alpha >= 0.999f);
-        public bool IsCurtainClosed => songTransition != null && songTransition.IsClosed;
-        public SongTransition Curtain => songTransition;
-        public bool IsInputBlocked => IsSwitching || IsCovered || (transitionTask != null && !transitionTask.IsCompleted);
+        public bool IsCovered => transition != null && transition.alpha >= 0.999f;
+        // Any layer over the scene (ModalLayers) takes the keys while up.
+        public bool IsInputBlocked => IsSwitching || IsCovered || (transitionTask != null && !transitionTask.IsCompleted) || ModalLayers.BlocksInput;
         public event Action<string> SceneChanging;
 
         Task switchTask, transitionTask;
@@ -101,7 +131,7 @@ namespace OurTaiko
         {
             if (Instance != null) return Instance;
             // Also handles entering Play mode with scene/domain reload disabled.
-            var existing = FindFirstObjectByType<SceneSwitcher>();
+            var existing = FindAnyObjectByType<SceneSwitcher>();
             if (existing != null) { existing.Initialize(); return Instance; }
             var prefab = Resources.Load<SceneSwitcher>(nameof(SceneSwitcher));
             if (prefab == null) throw new InvalidOperationException("The global Resources/SceneSwitcher prefab is missing.");
@@ -119,12 +149,12 @@ namespace OurTaiko
                 throw new InvalidOperationException("SceneSwitcher requires its transition CanvasGroup and loading text.");
             Instance = this;
             DontDestroyOnLoad(gameObject);
+            InputManager.Lead = Lead;
             SceneManager.activeSceneChanged -= OnUnitySceneChanged;
             SceneManager.activeSceneChanged += OnUnitySceneChanged;
             CurrentScene = SceneManager.GetActiveScene().name;
             MainCamera = Camera.main;
             SetTransitionState(false);
-            if (songTransition != null) songTransition.Hide();
             var settings = SettingManager.EnsureInstance();
             settings.Changed -= ApplyDisplay;
             settings.Changed += ApplyDisplay;
@@ -139,68 +169,45 @@ namespace OurTaiko
             LastScene = CurrentScene;
             CurrentScene = next.name;
             MainCamera = Camera.main;
+            DisplayRefreshRate.Report();
             EventSystem.current?.SetSelectedGameObject(null);
             OnSceneChanged?.Invoke(this, (CurrentScene, LastScene));
         }
 
-        public void Play(SongDefinition song, bool autoPlay = false) => Play(song, null, autoPlay);
-        public void Play(SongDefinition song, string course, bool autoPlay, string course2P = null, bool autoPlay2P = false)
+        // Plays the request: the play scene opens, and Back and the result return to the scene it was
+        // started from.
+        public bool Play(PlayRequest request)
         {
-            if (IsInputBlocked || song == null) return;
-            Select(song, course, autoPlay, course2P, autoPlay2P);
+            if (IsInputBlocked || request?.Song == null) return false;
+            Select(request);
             ResetPendingPlay();
             if (!IsPlayScene(CurrentScene) && CurrentScene != ResultScene && CurrentScene != SongLoadingScene && !string.IsNullOrEmpty(CurrentScene))
                 ReturnScene = CurrentScene;
             LoadSelectedPlay();
+            return true;
         }
 
-        // song_select.cpp select_song: the rainbow curtain closes, SongLoadingScene parses the chart and
-        // decodes the audio under it, then opens the selected play scene.
-        void LoadSelectedPlay()
-        {
-            if (songTransition == null || !Application.CanStreamedLevelBeLoaded(SongLoadingScene)) { SwitchScene(SelectedPlayScene); return; }
-            ShowSongOnCurtain(SelectedSong);
-            SwitchScene(SongLoadingScene, TransitionStyle.Curtain, false);
-        }
+        // The game's SongLoadingScene prepares the play under its curtain; here the play scene opens.
+        void LoadSelectedPlay() => SwitchScene(SelectedPlayScene);
 
-        // Nothing of an earlier play reaches the one about to load: no result still to be saved, no
-        // chart prepared for another play.
+        // Nothing of an earlier play reaches the one about to load: no pending course load, no result
+        // still to be saved, no chart prepared for another play.
         void ResetPendingPlay()
         {
-            completedSong = null; completedRecord = completedRecord2P = null;
+            completedSong = null; completedRecords = Array.Empty<Online.PlayRecord>();
             Array.Clear(preparedCharts, 0, preparedCharts.Length);
             Array.Clear(preparedSongs, 0, preparedSongs.Length);
             Array.Clear(preparedCourses, 0, preparedCourses.Length);
         }
 
-        // The song the play scenes load next; Play() sets it before switching.
-        public void Select(SongDefinition song, string course = null, bool autoPlay = false, string course2P = null, bool autoPlay2P = false)
+        // Makes `request` what the play scenes play next, replacing everything of the one before (its
+        // mode, its folders' backdrops, practice's hand-over), without loading it. Each seat's side
+        // is decided here, alone or two together as the seats stand now.
+        public void Select(PlayRequest request)
         {
-            ClearPracticeEntry();
-            Replay = null;
-            SelectedSong = song; SelectedCourse = course; AutoPlay = autoPlay;
-            SelectedCourse2P = course2P ?? course; AutoPlay2P = autoPlay2P;
-            SelectedSide = song != null ? song.PlayedSide(SelectedCourse, SeatBlocks.Seats[0], PlaysTwo) : "single";
-            SelectedSide2P = song != null ? song.PlayedSide(SelectedCourse2P, SeatBlocks.Seats[1], true) : "p2";
-        }
-
-        public void ShowSongOnCurtain(SongDefinition song)
-        {
-            if (songTransition == null || song == null) return;
-            // The play scene reports an unreadable chart; the curtain just falls back to the asset name.
-            try
-            {
-                var info = song.ReadDisplayInfo();
-                songTransition.SetSong(info.Title, info.Subtitle);
-            }
-            catch (Exception) { songTransition.SetSong(song.name, ""); }
-        }
-
-        // Shows the curtain parked on its title frame without the close (SongLoadingScene run directly).
-        public void ParkCurtain()
-        {
-            if (songTransition == null || IsCovered) return;
-            songTransition.Park();
+            Request = request ?? throw new ArgumentNullException(nameof(request));
+            request.DecideSides(Lead, seated.Count == 2);
+            practiceEntry = request.PracticeEntry;
         }
 
         public void SetPreparedChart(SongDefinition song, string course, TaikoChart chart, int seat = 0)
@@ -214,29 +221,41 @@ namespace OurTaiko
             preparedCharts[seat] = null; preparedSongs[seat] = null; preparedCourses[seat] = null;
             return chart;
         }
-        public void ConfigureEmbedded(SongDefinition song, string course, bool autoPlay)
-        { Select(song, course, autoPlay); PracticeMode = true; }
+        // The backdrop SongLoadingScene prepared for the song (its files are here to draw). It is
+        // kept, not taken: a restart of the same song plays on the same backdrop.
+        SongDefinition stagedSong;
+        StageChoice stagedChoice;
+
+        public void SetPreparedStage(SongDefinition song, StageChoice choice)
+        {
+            stagedSong = song; stagedChoice = choice;
+        }
+
+        public StageChoice? PreparedStage(SongDefinition song) => song != null && stagedSong == song ? stagedChoice : (StageChoice?)null;
+
+        // The backdrop mode of the scene a play of the selected song is in.
+        public StageMode SelectedStageMode => PracticeMode ? StageMode.Practice : SelectedPlayScene == DoublePlayScene ? StageMode.Double : StageMode.Single;
 
         public void Restart() => SwitchScene(SelectedPlayScene);
         public void ReturnToMenu() => SwitchScene(Application.CanStreamedLevelBeLoaded(ReturnScene) ? ReturnScene : MenuScene);
-        public void ShowResult(PlayResult result, SongDefinition song = null, Online.PlayRecord record = null,
-            PlayResult result2P = null, Online.PlayRecord record2P = null)
+        // A result with nothing to save (a result screen opened on its own).
+        public void ShowResult(PlayResult result) => ShowResult(null, new SeatResult(result, null));
+
+        // The play of `song` has ended: each seat's result in its board's place, 1P's first.
+        public void ShowResult(SongDefinition song, params SeatResult[] seats)
         {
-            if (result == null || IsSwitching) return;
-            LastResult = result; LastResult2P = result2P;
-            completedSong = song; completedRecord = record; completedRecord2P = record2P;
+            if (seats == null || seats.Length == 0 || seats[0].Result == null || IsSwitching) return;
+            lastResults = Array.ConvertAll(seats, seat => seat.Result);
+            completedSong = song; completedRecords = Array.ConvertAll(seats, seat => seat.Record);
             SongsPlayed++;
             SwitchScene(ResultScene);
         }
 
-        internal bool TakeCompletedPlay(out SongDefinition song, out Online.PlayRecord record)
-            => TakeCompletedPlay(out song, out record, out _);
-
-        // record2P is null after a single-player play.
-        internal bool TakeCompletedPlay(out SongDefinition song, out Online.PlayRecord record, out Online.PlayRecord record2P)
+        // The records to keep with each seat's result (ResultOf), once.
+        internal bool TakeCompletedPlay(out SongDefinition song, out IReadOnlyList<Online.PlayRecord> records)
         {
-            song = completedSong; record = completedRecord; record2P = completedRecord2P;
-            completedSong = null; completedRecord = completedRecord2P = null;
+            song = completedSong; records = completedRecords;
+            completedSong = null; completedRecords = Array.Empty<Online.PlayRecord>();
             return song != null;
         }
 
@@ -245,7 +264,7 @@ namespace OurTaiko
         {
             try { await BeginSwitch(sceneName, Task.CompletedTask, autoFadeOut, style); }
             catch (OperationCanceledException) { }
-            catch (Exception error) { Debug.LogException(error, this); }
+            catch (Exception error) { Log.Exception("Scene", error, this); }
         }
 
         public Task SwitchSceneAsync(string sceneName, bool autoFadeOut = true)
@@ -297,6 +316,8 @@ namespace OurTaiko
                 await preparation;
                 if (afterFade != null) await afterFade();
                 lifetime.ThrowIfCancellationRequested();
+                FromScene = CurrentScene;
+                Log.Info("Scene", FromScene + " → " + sceneName);
                 var operation = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
                 if (operation == null) throw new InvalidOperationException("Could not load scene: " + sceneName);
                 while (!operation.isDone) await Awaitable.NextFrameAsync(lifetime);
@@ -333,7 +354,7 @@ namespace OurTaiko
         {
             try { await task; }
             catch (OperationCanceledException) { }
-            catch (Exception error) { Debug.LogException(error, this); }
+            catch (Exception error) { Log.Exception("Scene", error, this); }
         }
 
         public void SetLoadingText(string text) => SetLoadingText(text, Color.white);
@@ -347,14 +368,10 @@ namespace OurTaiko
         // switch and is the one that opens over the new scene.
         Task StartTransitionAsync(bool closing, TransitionStyle style = TransitionStyle.Fade)
         {
-            if (closing && IsCurtainClosed) return transitionTask = Task.CompletedTask;
             transitionCancellation?.Cancel();
             transitionCancellation?.Dispose();
             transitionCancellation = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
-            bool curtain = songTransition != null && (closing ? style == TransitionStyle.Curtain : songTransition.IsVisible);
-            // The curtain's own full-screen raycast target blocks clicks while it is shown.
-            return transitionTask = curtain ? songTransition.PlayAsync(closing, transitionCancellation.Token)
-                : AnimateTransitionAsync(closing, transitionCancellation.Token);
+            return transitionTask = AnimateTransitionAsync(closing, transitionCancellation.Token);
         }
 
         async Task AnimateTransitionAsync(bool closing, CancellationToken cancellation)
@@ -390,6 +407,7 @@ namespace OurTaiko
             transitionCancellation?.Cancel();
             transitionCancellation?.Dispose();
             Instance = null; MainCamera = null;
+            InputManager.Lead = Side.P1;
         }
     }
 }

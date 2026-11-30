@@ -1,36 +1,49 @@
 using UnityEngine;
 namespace OurTaiko
 {
+    // OurTaikoView_Web: what the page reads and drives through WebPlayerBridge. The embedded player is
+    // Play.Practice alone (PracticeMode, or ReplayMode watching a record).
     public sealed partial class PlayScene
     {
-        public object EmbeddedState() => new { paused = IsPaused, autoPlay, replay = IsReplay, time = SongTime, branch = Session?.CurrentBranch.ToString(), forcedBranch = Session?.ForcedBranch?.ToString(), stage = Practice != null ? PracticeStage.ToString() : null,
-            good = Session?.Good ?? 0, bad = Session?.Bad ?? 0, score = Session?.Score ?? 0,
-            position = Practice?.Position ?? 0, first = Practice?.First ?? 0, speed = Practice?.Speed ?? 1,
-            drumVolume = Mathf.RoundToInt(SettingManager.EnsureInstance().Settings.audio.volume.drum * 100),
-            // The background movie: whether a frame of it is on screen, and how far in it is (-1: none open).
-            movie = movie != null && movie.IsShowing, moviePosition = movie != null && movie.HasMovie && movie.player.IsPrepared ? movie.player.Position : -1 };
+        bool IsReplay => Practice is ReplayMode;
+
+        public object EmbeddedState()
+        {
+            var progress = Practice?.Progress;
+            return new
+            {
+                paused = IsPaused, autoPlay, replay = IsReplay, time = SongTime,
+                branch = Session?.CurrentBranch.ToString(), forcedBranch = Session?.ForcedBranch?.ToString(),
+                stage = progress != null ? Practice.Stage.ToString() : null,
+                good = Session?.Good ?? 0, bad = Session?.Bad ?? 0, score = Session?.Score ?? 0,
+                position = progress?.Position ?? 0, first = progress?.First ?? 0, speed = progress?.Speed ?? 1,
+                drumVolume = Mathf.RoundToInt(SettingManager.EnsureInstance().Settings.audio.volume.drum * 100),
+                // The background movie: whether a frame of it is on screen, and how far in it is (-1: none open).
+                movie = movie != null && movie.IsShowing,
+                moviePosition = movie != null && movie.HasMovie && movie.player.IsPrepared ? movie.player.Position : -1,
+            };
+        }
+
         public void EmbeddedPause()
         {
-            // A start that is still scrolling back to its lead-in is cancelled as well.
-            if (Session == null || IsFinished || IsPaused && !practiceRewinding) return;
-            // As the pause key: an attempt that was playing stops here, for the timing review.
-            if (!IsPaused) PracticeAttemptStopped?.Invoke(Session);
-            PausePractice(false);
+            if (Session != null) Practice?.EmbeddedPause();
         }
+
         public void EmbeddedStart()
         {
-            if (Session == null || !IsPaused || IsFinished || pausePanel.activeSelf) return;
+            if (Session == null) return;
+            // A page's start is not the drum press that opened the menu this frame.
             pauseOpenedFrame = -1;
-            PracticeStage = PracticeStage.Speed;
-            ConfirmPractice();
+            Practice?.EmbeddedStart();
         }
+
         public void EmbeddedRestart()
         {
             if (Session == null) return;
-            if (pausePanel.activeSelf) { pausePanel.SetActive(false); RestorePracticePads(); }
-            PracticeAttemptCleared?.Invoke();
-            PausePractice(true);
+            if (pausePanel.activeSelf) { pausePanel.SetActive(false); RestorePads(); }
+            Practice?.EmbeddedRestart();
         }
+
         // The embedded player is the practice scene alone: there is no normal play to switch to, so the
         // pause menu loses the mode-switch button (PlayScene.ModeSwitch.cs's AddModeSwitch is not called).
         void RemoveModeSwitch()
@@ -44,10 +57,10 @@ namespace OurTaiko
             pauseMenu.buttons = System.Array.FindAll(pauseMenu.buttons, button => button != pauseMenu.modeSwitch);
             pauseMenu.modeSwitch.gameObject.SetActive(false);
         }
+
         public void EmbeddedStop()
         {
-            songClock.Pause(); IsPaused = true;
-            music.StopAudio(); hitAudio.StopAudio();
+            HaltPlayback();
             enabled = false;
         }
     }

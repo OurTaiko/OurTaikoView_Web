@@ -20,7 +20,18 @@ namespace OurTaiko
     public sealed class AudioEngine : MonoBehaviour
     {
         public static AudioEngine Instance { get; private set; }
-        public AudioBackend Backend { get; private set; } = AudioBackend.Unity;
+        // Unity audio (the Editor) schedules on AudioSettings.dspTime, so that becomes the playback
+        // clock (GameTimeline.AudioClock); BASS and Web Audio start sounds on GameTimeline.Realtime.
+        public AudioBackend Backend
+        {
+            get => backend;
+            private set
+            {
+                backend = value;
+                GameTimeline.AudioClock = value == AudioBackend.Unity ? () => AudioSettings.dspTime : null;
+            }
+        }
+        AudioBackend backend = AudioBackend.Unity;
         public string Diagnostics { get; private set; }
         public bool Native => Backend != AudioBackend.Unity;
         public int Mixer { get; private set; }
