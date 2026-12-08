@@ -42,7 +42,7 @@ namespace OurTaiko.Tests
                 Assert.That(play.Practice is ReplayMode, Is.True);
                 Assert.That(play.Session.Chart.Notes.Select(n => n.IsKa), Is.EqualTo(notes.Select(n => !n.IsKa)), "The record's options rebuilt the chart.");
                 Assert.That(play.Session.ForcedBranch, Is.Null);
-                Assert.That(play.Practice.Stage, Is.EqualTo(PracticeStage.Measure));
+                Assert.That(play.pausePanel.activeSelf, Is.True, "It opens paused on the drawer, practice's menu.");
                 Assert.That(play.drumPad == null || !play.drumPad.gameObject.activeSelf, Is.True, "Nobody plays a replay.");
 
                 PlaySession ended = null;
@@ -51,9 +51,7 @@ namespace OurTaiko.Tests
                 string finished = null;
                 Application.LogCallback read = (message, _, _) => { if (message.Contains("\"type\":\"finished\"")) finished = message; };
                 Application.logMessageReceived += read;
-                play.Practice.Confirm(); yield return null; yield return null;
-                Assert.That(play.Practice.ChoosingSpeed, Is.True);
-                play.Practice.Confirm();
+                play.Practice.StartAttempt();
                 yield return Waits.Until(() => !play.IsPaused);
                 int sounds = play.DrumSounds;
                 yield return Waits.Until(() => ended != null, seconds: 40);
@@ -66,11 +64,10 @@ namespace OurTaiko.Tests
                 Assert.That(play.DrumSounds - sounds, Is.EqualTo(15), "One drum sound a recorded press.");
 
                 // Back at the first measure, paused. The third measure opens with the measures before it judged.
-                yield return Waits.Until(() => play.IsPaused && play.Practice.Stage == PracticeStage.Measure);
+                yield return Waits.Until(() => play.IsPaused && play.pausePanel.activeSelf);
                 yield return null;
-                play.Practice.Move(1); yield return null; play.Practice.Move(1); yield return null;
-                play.Practice.Confirm(); yield return null; yield return null;
-                play.Practice.Confirm();
+                play.Practice.MoveMeasure(1); yield return null; play.Practice.MoveMeasure(1); yield return null;
+                play.Practice.StartAttempt();
                 yield return Waits.Until(() => !play.IsPaused);
                 // Playback starts in the lead-in before that measure, with what the play had there.
                 Assert.That(play.Session.Good, Is.InRange(1, 7));
@@ -104,11 +101,10 @@ namespace OurTaiko.Tests
                 var play = Object.FindFirstObjectByType<PlayScene>();
                 yield return Waits.Until(() => play.Practice != null && play.IsPaused && !switcher.IsInputBlocked);
                 var menu = play.pauseMenu;
-                Assert.That(menu.modeSwitch.gameObject.activeSelf, Is.False);
-                Assert.That(menu.buttons, Has.Length.EqualTo(3));
-                Assert.That(menu.buttons, Has.None.SameAs(menu.modeSwitch));
-                var places = menu.buttons.Select(b => ((RectTransform)b.transform).anchoredPosition.y).ToArray();
-                Assert.That(places[0] - places[1], Is.EqualTo(places[1] - places[2]).Within(0.01f), "The remaining buttons are evenly spaced.");
+                // The drawer's mode-switch row is not shown at all (the game greys it out where it is not
+                // offered), so the keys and the drum never reach it either.
+                Assert.That(menu.modeSwitch.gameObject.activeInHierarchy, Is.False);
+                Assert.That(menu.buttons.Where(b => b.gameObject.activeInHierarchy), Is.EqualTo(new[] { menu.resume, menu.restart, menu.back }));
             }
             finally
             {

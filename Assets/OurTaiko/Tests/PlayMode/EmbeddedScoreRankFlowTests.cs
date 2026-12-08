@@ -60,7 +60,8 @@ namespace OurTaiko.Tests
                 Assert.That(play.Session.Score, Is.Zero);
                 Assert.That(badge.rank.DisplayedRank, Is.EqualTo(ScoreRank.None));
                 Assert.That(badge.rank.image.enabled, Is.False);
-                play.Practice.Move(1);
+                yield return null;
+                play.Practice.MoveMeasure(1);
                 Assert.That(play.Session.KiwamiThreshold, Is.EqualTo(1000020));
                 Assert.That(badge.rank.DisplayedRank, Is.EqualTo(ScoreRank.None));
                 badge.ShowScore(500000, 100);

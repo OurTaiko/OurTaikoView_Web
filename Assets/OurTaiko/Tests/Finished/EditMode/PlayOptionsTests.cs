@@ -10,6 +10,19 @@ namespace OurTaiko.Tests
         static TaikoChart Parse(string body) => TjaParser.Parse("TITLE:Test\nBPM:120\nCOURSE:Oni\n#START\n" + body + "\n#END");
 
         [Test]
+        public void AMenuThatDoesNotOfferAutoGreysItsRowAndLeavesTheOptionAlone()
+        {
+            var options = new PlayOptions { auto = true };
+            var menu = new OptionMenu(options, 1, autoOffered: false);
+            Assert.That(menu.Current, Is.EqualTo(OptionRow.Auto));
+            Assert.That(menu.IsGreyed(OptionRow.Auto), Is.True);
+            Assert.That(menu.IsChanged(OptionRow.Auto), Is.False, "Shown as off");
+            Assert.That(menu.Right(), Is.False);
+            Assert.That(options.auto, Is.True, "The player's own setting is kept for other modes");
+            Assert.That(new OptionMenu(options, 1).IsGreyed(OptionRow.Auto), Is.False);
+        }
+
+        [Test]
         public void SpeedStepsMatchModifierCpp()
         {
             Assert.That(PlayOptions.StepSpeed(10, +1), Is.EqualTo(11));
@@ -62,16 +75,6 @@ namespace OurTaiko.Tests
             Assert.That(menu.Left(), Is.False);
             menu.Select(0);
             Assert.That(menu.Index, Is.EqualTo(OptionMenu.Rows.Length), "A confirmed menu keeps its cursor.");
-        }
-
-        [Test]
-        public void PanelSlidesThroughTheOvershoot()
-        {
-            Assert.That(OptionMenu.SlideIn(0), Is.EqualTo(0));
-            Assert.That(OptionMenu.SlideIn(OptionMenu.SlideMs * 0.7368), Is.EqualTo(623).Within(1e-6));
-            Assert.That(OptionMenu.SlideIn(1000), Is.EqualTo(548));
-            Assert.That(OptionMenu.SlideOut(OptionMenu.SlideMs * 0.2105), Is.EqualTo(-75).Within(1e-6));
-            Assert.That(OptionMenu.SlideOut(1000), Is.EqualTo(548));
         }
 
         [Test]

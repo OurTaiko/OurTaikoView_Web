@@ -114,14 +114,6 @@ MonoBehaviour:
     m_Localized: Hit the drum to start!
     m_Metadata:
       m_Items: []
-  - m_Id: 154132504
-    m_Localized: 'Click / Tap: Skip'
-    m_Metadata:
-      m_Items: []
-  - m_Id: 154132505
-    m_Localized: "Cancelling\u2026"
-    m_Metadata:
-      m_Items: []
   - m_Id: 154132506
     m_Localized: Local
     m_Metadata:
@@ -446,6 +438,18 @@ MonoBehaviour:
     m_Localized: online with everyone!
     m_Metadata:
       m_Items: []
+  - m_Id: 1422558707572736
+    m_Localized: Story
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1422558715961344
+    m_Localized: Watch the tales that
+    m_Metadata:
+      m_Items: []
+  - m_Id: 1422558715961345
+    m_Localized: unfold as you play!
+    m_Metadata:
+      m_Items: []
   - m_Id: 4325258893975552
     m_Localized: Backdrop {0}
     m_Metadata:
@@ -548,6 +552,34 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 6577441685364736
     m_Localized: 'Ka: cancel'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 7477590213255168
+    m_Localized: Contributors
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8013993485524992
+    m_Localized: "A keyboard or controller is connected: no on-screen keyboard \xB7 Tap outside Keyword to finish"
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8669968466960384
+    m_Localized: Like it? Give us a Star!
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8707966235566080
+    m_Localized: Random
+    m_Metadata:
+      m_Items: []
+  - m_Id: 8707966243954688
+    m_Localized: One of these {0} songs
+    m_Metadata:
+      m_Items: []
+  - m_Id: 9472160329359360
+    m_Localized: Switch to Ura
+    m_Metadata:
+      m_Items: []
+  - m_Id: 9472160333553664
+    m_Localized: Switch to Extreme
     m_Metadata:
       m_Items: []
   references:

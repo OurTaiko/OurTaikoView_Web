@@ -19,7 +19,7 @@ namespace OurTaiko
         public LaneViews secondLane;
         public GameObject pausePanel, resultPanel;
         public PauseMenuView pauseMenu;
-        public UnityEngine.UI.Button pauseButton, restartButton, backButton, resumeButton, resultRestart, resultBack;
+        public UnityEngine.UI.Button pauseButton, resultRestart, resultBack;
         [Tooltip("The backdrop: the sets the chart's #SCENEPRESET asks for or a draw, following the players' gauges, misses and drumrolls.")]
         public StageView stage;
         [Tooltip("The chart's background movie behind the lanes; practice moves it with the measure.")]
@@ -73,8 +73,10 @@ namespace OurTaiko
         JudgeWindows? judgeWindows;
         int playedAudioOffsetMs;
         // OpenTaiko judges and draws at a whole millisecond of the play clock (cut toward zero).
-        double ChartTime => TjaTime.Truncate(SongTime - audioOffset * songClock.Rate);
+        internal double ChartTime => TjaTime.Truncate(SongTime - audioOffset * songClock.Rate);
         internal override double ChartTimeNow => ChartTime;
+        PressTimeMap pressTimes;
+        internal override double ChartTimeAt(double inputTime) => TjaTime.Truncate(pressTimes.At(inputTime));
         internal override double JudgeOffset => judgeOffset * songClock.Rate;
         internal override double ClockRate => songClock.Rate;
         internal override bool AcceptsHits => songClock.Started && !switcher.IsInputBlocked && !IsPaused && !IsFinished;
@@ -111,6 +113,8 @@ namespace OurTaiko
             PlayfieldMask.Cover(this);
             request = switcher.Request;
             ChooseMode();
+            // A mode with a backdrop of its own has neither the stage nor the movie.
+            if (!mode.Backdrop) { stage = null; movie = null; }
             switcher.SceneChanging += PrepareToLeave;
             song = request?.Song;
             // Play scenes start from the song list; a direct run without a song goes back to Entry.
@@ -123,17 +127,17 @@ namespace OurTaiko
             autoPlay = request.Seats[0].AutoPlay;
             var playSettings = SettingManager.EnsureInstance().Settings.play;
             playedAudioOffsetMs = playSettings.audioOffsetMs;
-            audioOffset = (song.audioOffsetMs + (double)playSettings.audioOffsetMs) / 1000.0;
+            audioOffset = (song.audioOffsetMs + song.measuredOffsetMs + (double)playSettings.audioOffsetMs) / 1000.0;
             visualOffset = song.visualOffsetMs / 1000.0;
             judgeOffset = autoPlay || !mode.KeepsJudgeOffset ? 0 : playSettings.judgeOffsetMs / 1000.0;
             // A record or a room's round is played by the standard rules: standard windows, no オート.
-            judgeWindows = mode.StandardRules ? null : playSettings.CustomJudgeWindows;
+            judgeWindows = mode.StandardWindows ? null : playSettings.CustomJudgeWindows;
             if (mode.StandardRules) autoPlay = false;
             InputManager.DrumDelay = Math.Min(Math.Max(0, playSettings.inputDelayMs), PlaySettings.InputDelayMaxMs) / 1000.0;
             pauseButton.onClick.AddListener(TogglePause);
-            resumeButton.onClick.AddListener(Resume);
-            restartButton.onClick.AddListener(Restart);
-            backButton.onClick.AddListener(Back);
+            pauseMenu.resume.onClick.AddListener(Resume);
+            pauseMenu.restart.onClick.AddListener(Restart);
+            pauseMenu.back.onClick.AddListener(Back);
             resultRestart.onClick.AddListener(Restart);
             resultBack.onClick.AddListener(Back);
             pausePanel.SetActive(false); resultPanel.SetActive(false);
@@ -153,13 +157,16 @@ namespace OurTaiko
                 var sessions = new List<PlaySession> { AddLane(0, mode.Views(0, firstLane)) };
                 if (secondLane != null) sessions.Add(AddLane(1, mode.Views(1, secondLane)));
                 // Both seats' kusudama at the same time are one ball; a lone one is a balloon.
-                if (sessions.Count > 1) Kusudama.Share(sessions[0], sessions[1]);
+                // Partner notes (A, B) at the same time on both seats hold hands.
+                if (sessions.Count > 1) { Kusudama.Share(sessions[0], sessions[1]); PartnerNotes.Link(sessions[0], sessions[1]); }
                 mode.Attach();
                 for (int i = 0; i < lanes.Count; i++) lanes[i].Prepare(sessions[i]);
                 // The single-player scenes' don/ka are 1P's neiro (tests read them).
                 don = Lane1.Don; ka = Lane1.Ka;
                 displayInfo = song.ReadDisplayInfo();
+                mode.Prepared();
                 title.text = displayInfo.Title;
+                pauseMenu.ShowSong(displayInfo.Title);
                 ShowSubtitleLines(displayInfo);
                 if (stage != null)
                 {
@@ -192,8 +199,9 @@ namespace OurTaiko
             }
             // The full countdown starts only after the global cover has opened. Both seats play the same
             // file, so one OFFSET leads the song in.
-            songClock.Start(GameTimeline.AudioNow, Math.Max(2, Session.Chart.Offset + 2 - audioOffset - Math.Min(0, judgeOffset)));
-            if (!mode.Begin()) StartDueMusic();
+            double countdown = Math.Max(2, Session.Chart.Offset + 2 - audioOffset - Math.Min(0, judgeOffset));
+            songClock.Start(GameTimeline.AudioNow, countdown);
+            if (!mode.Begin()) LeadInMusic(countdown);
             WebPlayerBridge.Instance.Attach(this);
         }
 
@@ -201,7 +209,7 @@ namespace OurTaiko
         // run must return to the same mode after Back and another song; PracticeMode reads
         // SceneSwitcher.PracticeMode as it takes the mode switch's hand-over, and PlaysGhost and
         // PlaysMulti read it, so that is written first. A replay is watched in the practice scene; a
-        // ghost battle needs two lanes, a room's round one.
+        // ghost battle needs two lanes, a room's round one. Play.RPG is 演奏バトル's own scene.
         void ChooseMode()
         {
             switcher.PracticeMode = IsPractice;
@@ -277,6 +285,17 @@ namespace OurTaiko
             return chart;
         }
 
+        // The music starts now behind `countdown` of silence where the output can do that (after
+        // MajdataPlay's pre-roll): the clock is on the audio before the first sound. Where it cannot,
+        // the track starts when the clock reaches it.
+        void LeadInMusic(double countdown)
+        {
+            music.StopAudio();
+            music.SeekAudio(0);
+            if (music.AudioLength() > 0 && music.PlayAudioAfter(countdown)) songClock.TrackLeadsIn(GameTimeline.AudioNow, countdown);
+            else StartDueMusic();
+        }
+
         // MajdataPlay plays the track once the clock reaches it and restarts the clock from there.
         void StartDueMusic()
         {
@@ -308,16 +327,22 @@ namespace OurTaiko
             double time = ChartTime;
             foreach (var lane in lanes) lane.Advance(time);
             UpdatePlayVisuals(time);
+            mode.Played(time);
             if (time >= SongEndNow()) Finish();
         }
 
-        // Keep the intentional frame-based judgment; input event timestamps only sort hits.
-        void TickSong()
+        // The frame's song time, and what a press of this frame is placed against (PressTimeMap).
+        internal void TickSong()
         {
-            var engine = AudioEngine.EnsureInstance();
-            double? playback = engine.Backend == AudioBackend.Bass && music.IsAudioPlaying()
-                ? music.AudioPosition() + engine.Timing.PositionLead * songClock.Rate : null;
+            StallWatch.Doing("play: reading the music's position");
+            double? playback = music.AudioClockPosition(songClock.Rate);
+            StallWatch.Doing("play");
+            // The position is read a moment after the frame's time was taken; the clock is told where the
+            // track was at that time.
+            if (playback.HasValue) playback -= (GameTimeline.AudioNow - GameTimeline.AudioFrameTime) * songClock.Rate;
             songClock.Update(GameTimeline.AudioFrameTime, playback);
+            pressTimes.Frame(GameTimeline.InputFrameTime, SongTime - audioOffset * songClock.Rate, Time.frameCount);
+            LogProgress();
             StartDueMusic();
             if (movie != null) movie.Show(SongTime - movieOffset, songClock.Rate, !IsPaused);
         }
@@ -341,8 +366,13 @@ namespace OurTaiko
         {
             if (IsFinished || Session == null || !songClock.Started || switcher.IsInputBlocked || closingPauseMenu || !mode.Pauses) return;
             if (mode.TogglePause()) return;
-            // The pause key chooses Resume like the menu's own button, so it sounds the same don.
-            if (IsPaused) { resumeButton.onClick.Invoke(); return; }
+            // The pause key gives up a change being made in the menu; otherwise it chooses Resume like
+            // the menu's own button, so it sounds the same don.
+            if (IsPaused)
+            {
+                if (!pauseMenu.CancelAdjust()) pauseMenu.resume.onClick.Invoke();
+                return;
+            }
             HaltPlayback();
             OpenPauseMenu();
         }
@@ -367,10 +397,10 @@ namespace OurTaiko
             }));
         }
 
-        IEnumerator ClosePauseMenu(Action completed)
+        IEnumerator ClosePauseMenu(Action completed, float seconds = PauseMenuView.FadeDuration)
         {
             closingPauseMenu = true;
-            yield return pauseMenu.Hide();
+            yield return pauseMenu.Hide(seconds);
             completed();
             closingPauseMenu = false;
         }
@@ -416,6 +446,7 @@ namespace OurTaiko
             DisableDrumPads();
             pauseButton.interactable = false;
             mode.Finished();
+            if (mode.OwnEnding) return;
             endings = lanes.Where(lane => lane.Views.ending != null).ToList();
             foreach (var lane in endings) lane.Views.ending.Begin(lane.Result);
             foreach (var lane in lanes) lane.DonChara?.OnEnding(lane.Result.IsClear, lane.Result.Bad);
@@ -443,13 +474,28 @@ namespace OurTaiko
             if (mode.ShowResult()) return;
             switcher.ShowResult(song, lanes.Select(lane => new SeatResult(lane.Result, lane.Record)).ToArray());
         }
+        // Every ten seconds of a play at Debug level: where the song is and how the clock stands on the
+        // audio. A log that ends in the middle of a play then says how far the play had come.
+        const double ProgressSeconds = 10;
+        double progressLoggedAt = double.NegativeInfinity;
+
+        void LogProgress()
+        {
+            if (IsPaused || !Log.Enabled(LogLevel.Debug) || GameTimeline.FrameTime - progressLoggedAt < ProgressSeconds) return;
+            progressLoggedAt = GameTimeline.FrameTime;
+            Log.Debug("Play", $"At {SongTime:F2} s, frame {Time.frameCount}; clock {songClock.AudioDifference * 1000:+0.0;-0.0;0.0} ms from the audio, "
+                + $"rate {(songClock.LockRate - 1) * 1e6:+0;-0;0} ppm");
+        }
+
         public void Restart()
         {
+            Log.Info("Play", $"Restart asked at {SongTime:F2} s");
             if (mode.Restart()) return;
             LeavePlay(() => SceneSwitcher.EnsureInstance().Restart());
         }
         public void Back()
         {
+            Log.Info("Play", $"Back asked at {SongTime:F2} s");
             if (mode.Back()) return;
             WebPlayerBridge.Instance.Exit();
         }
@@ -494,12 +540,14 @@ namespace OurTaiko
         // Stops the clock and every sound where they are.
         internal void HaltPlayback()
         {
+            if (!IsPaused) Log.Info("Play", $"Stopped at {SongTime:F2} s");
             songClock.Pause(); IsPaused = true;
             music.StopAudio(); hitAudio.StopAudio();
         }
         // Runs the clock on from where it stands; the music starts once the clock reaches it.
         internal void ResumePlayback()
         {
+            Log.Info("Play", $"Goes on from {SongTime:F2} s");
             songClock.Resume(GameTimeline.AudioNow);
             IsPaused = false;
             resumeFrame = Time.frameCount;
@@ -519,7 +567,8 @@ namespace OurTaiko
             pausedPads.Clear();
             pauseButton.interactable = true;
         }
-        internal void CloseMenuThen(Action completed) => StartCoroutine(ClosePauseMenu(completed));
+        internal void CloseMenuThen(Action completed, float seconds = PauseMenuView.FadeDuration) =>
+            StartCoroutine(ClosePauseMenu(completed, seconds));
 
         internal void RenderNotes(double time)
         {

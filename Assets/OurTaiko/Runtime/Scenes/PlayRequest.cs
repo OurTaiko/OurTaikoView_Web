@@ -30,7 +30,7 @@ namespace OurTaiko
     // opened from ask for, and the data of the mode it is played in, at most one: a recorded play to
     // watch (ReplayMode), or where normal play left off for the practice it switches to
     // (PracticeMode). It stays the switcher's request until the next one: a restart plays it again.
-    // OurTaikoView_Web has no ghost battle or room's round (GhostMode, MultiMode).
+    // OurTaikoView_Web has no ghost battle, room's round or 演奏バトル (GhostMode, MultiMode, BattleMode).
     public sealed class PlayRequest
     {
         public SongDefinition Song { get; }

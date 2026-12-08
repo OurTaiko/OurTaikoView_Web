@@ -51,6 +51,10 @@ namespace OurTaiko
         // The face for new text in the interface language.
         public static TMP_FontAsset Default => Set.FaceFor(LanguageScript).font;
 
+        // The face text is drawn in (Use picks it): for a caller that draws with a material of its own,
+        // made from that face's.
+        public static UiFontSet.Face FaceFor(string text) => Set.Pick(text, LanguageScript);
+
         public static bool IsUiFont(TMP_FontAsset font) => Set.FaceOf(font) != null;
 
         // Whether text has its face's black outline (light text) rather than none.
@@ -77,6 +81,16 @@ namespace OurTaiko
             var selector = new FaceSelector(text);
             text.textPreprocessor = selector;
             selectors.Add(selector);
+            selector.Select(text.text);
+        }
+
+        // The same for a text whose writing system is known, such as a song's original title: where its
+        // characters are of no particular script it is drawn in neutral's face, not the interface language's.
+        public static void Attach(TMP_Text text, TextScript neutral)
+        {
+            Attach(text);
+            if (!(text.textPreprocessor is FaceSelector selector)) return;
+            selector.Neutral = neutral;
             selector.Select(text.text);
         }
 
@@ -125,6 +139,8 @@ namespace OurTaiko
         sealed class FaceSelector : ITextPreprocessor
         {
             public readonly TMP_Text Text;
+            // The script Text's neutral content is in; none: the interface language's.
+            public TextScript? Neutral;
 
             public FaceSelector(TMP_Text text) => Text = text;
 
@@ -141,7 +157,7 @@ namespace OurTaiko
             {
                 var current = Set.FaceOf(Text.font);
                 if (current == null) return;
-                var face = Set.Pick(content, LanguageScript);
+                var face = Set.Pick(content, Neutral ?? LanguageScript);
                 if (face == current) return;
                 bool outlined = Text.fontSharedMaterial == current.outline;
                 Text.font = face.font;

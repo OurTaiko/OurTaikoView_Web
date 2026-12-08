@@ -124,6 +124,15 @@ namespace OurTaiko
             foreach (var clip in clips)
                 if (clip != null && !effects.ContainsKey(clip)) effects.Add(clip, Load(clip));
         }
+        // The main sound's position for a clock to follow while it plays (the game's AudioBus
+        // .ClockPosition). OurTaikoView_Web: only BASS (never in the WebGL player) gives one; Web Audio
+        // and Unity audio schedule playback themselves and the clock runs free, so null.
+        public double? ClockPosition(double rate)
+            => engine.Backend == AudioBackend.Bass && IsPlaying ? Position + engine.Timing.PositionLead * rate : null;
+        // The game starts a song with its lead-in of silence in one BASS stream (AudioBus.PlayAfter).
+        // OurTaikoView_Web has no such stream: false, so the play starts the music when its clock
+        // reaches it, as before.
+        public bool PlayAfter(double seconds) => false;
         public void Play(double? at = null)
         {
             if (!engine.Native)
@@ -213,6 +222,7 @@ namespace OurTaiko
         public static void SetAudioSong(this AudioSource source, SongDefinition song, bool gameplay = true) => AudioBus.Get(source).SetSong(song, gameplay);
         public static double AudioLength(this AudioSource source) => AudioBus.Get(source).Length;
         public static void PlayAudio(this AudioSource source) => AudioBus.Get(source).Play();
+        public static bool PlayAudioAfter(this AudioSource source, double seconds) => AudioBus.Get(source).PlayAfter(seconds);
         public static void SetAudioFade(this AudioSource source, float fade) => AudioBus.Get(source).SetFade(fade);
         public static float AudioFade(this AudioSource source) => AudioBus.Get(source).Fade;
         public static void PlayAudioScheduled(this AudioSource source, double clockTime) => AudioBus.Get(source).Play(clockTime);
@@ -226,6 +236,7 @@ namespace OurTaiko
         public static void PauseAudio(this AudioSource source) { if (source != null) AudioBus.Get(source).Pause(); }
         public static bool IsAudioPlaying(this AudioSource source) => source != null && AudioBus.Get(source).IsPlaying;
         public static double AudioPosition(this AudioSource source) => AudioBus.Get(source).Position;
+        public static double? AudioClockPosition(this AudioSource source, double rate) => AudioBus.Get(source).ClockPosition(rate);
         public static void SeekAudio(this AudioSource source, double seconds) => AudioBus.Get(source).Seek(seconds);
         public static void PrepareAudio(this AudioSource source) => AudioBus.Get(source).PrepareMain();
         public static void PrepareAudioTracks(this AudioSource source, params AudioClip[] clips) => AudioBus.Get(source).PrepareTracks(clips);

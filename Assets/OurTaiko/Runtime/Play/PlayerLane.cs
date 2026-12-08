@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using OurTaiko.Battle;
 
 namespace OurTaiko
 {
@@ -108,6 +109,8 @@ namespace OurTaiko
                     NoteSprites = scene.noteSprites, AlternateNoteSprites = scene.alternateNoteSprites, AngryNoteSprites = scene.angryNoteSprites,
                     RollBodySprites = scene.rollBodySprites, RollTailSprites = scene.rollTailSprites, MojiSprites = scene.mojiSprites,
                     BalloonTailSprite = scene.balloonTailSprite, MojiRollSprite = scene.mojiRollSprite,
+                    PartnerDonSprites = Art(scene.partnerDonSprites), PartnerKaSprites = Art(scene.partnerKaSprites),
+                    PartnerArmSprites = Art(scene.partnerArmSprites), PartnerArmsUp = IsLowerLane,
                 }, v.balloonCounter);
                 foreach (var overlay in overlays) renderer.AddOverlay(overlay);
             }
@@ -119,6 +122,11 @@ namespace OurTaiko
             UpdateHud();
         }
 
+        // The 2P lane of Play.Double sits under the 1P lane.
+        bool IsLowerLane => Views.transform is RectTransform rt && rt.anchoredPosition.y < -400;
+        // A scene's optional art: none unless every frame is there.
+        static Sprite[] Art(Sprite[] sprites) => sprites != null && sprites.Length >= 3 && Array.TrueForAll(sprites, s => s != null) ? sprites : null;
+
         // The Don stands on lanes that show a nameplate (play, practice, 段位); a 2P lane is the
         // lower one. Settings → 3D Don off (or a scene without the slot) leaves it out.
         void PrepareDon()
@@ -126,8 +134,7 @@ namespace OurTaiko
             if (DonChara == null)
             {
                 if (!SettingManager.EnsureInstance().Settings.display.chara3D) return;
-                bool lower = Views.transform is RectTransform rt && rt.anchoredPosition.y < -400;
-                DonChara = new DonLaneDriver(this, Views.transform, lower);
+                DonChara = new DonLaneDriver(this, Views.transform, IsLowerLane);
             }
             DonChara.Reset();
         }
@@ -170,9 +177,11 @@ namespace OurTaiko
             // Each recorded press is judged at its own time, before the frame's, as the play judged it.
             if (Replay != null)
                 while (Replay.TryTake(time, out double at, out bool ka, out bool right)) ReplayHit(ka, right, at);
+            // A press is judged where the chart was when it happened, before the frame's own time passes
+            // the notes it could still hit: the order a recorded press is judged in too.
+            if (!AutoPlay && Replay == null) HitFirstDrumPress();
             Session.Advance(time, AutoPlay);
             UpdateBranchLane(time);
-            if (!AutoPlay && Replay == null) HitFirstDrumPress();
         }
 
         void ReplayHit(bool isKa, bool right, double time)
@@ -183,6 +192,19 @@ namespace OurTaiko
             Session.Hit(isKa, time);
         }
 
+        BattleView battleEffects;
+
+        internal void UseBattleHitEffects(BattleView effects)
+        {
+            battleEffects = effects;
+            // The fight's count of defeated enemies stands where the Don does.
+            if (DonChara != null) DonChara.View.Alpha = 0;
+            Views.hitFace.ResetDisplay();
+            Views.hitRing.ResetDisplay();
+            if (Views.noteArcs != null) Views.noteArcs.ResetDisplay();
+            if (Views.timingFeedback != null) Views.timingFeedback.Clear();
+        }
+
         // Presentation can keep running after the result is captured, without advancing judgment.
         public void ShowVisuals(double time, double renderTime, bool preview, bool hideSkipped)
         {
@@ -191,13 +213,16 @@ namespace OurTaiko
             v.drumrollCounter.ShowTime(time);
             RenderNotes(renderTime, preview, hideSkipped);
             v.soulGauge.ShowTime(time);
-            if (v.noteArcs != null) v.noteArcs.ShowTime(time);
+            if (battleEffects == null)
+            {
+                if (v.noteArcs != null) v.noteArcs.ShowTime(time);
+                judgmentFade ??= v.judgment.GetComponent<ClipSampler>();
+                judgmentFade.Sample(Math.Min(GameTimeline.FrameTime - feedbackTime, judgmentFade.clip.length));
+                v.hitFace.ShowTime(time);
+                v.hitRing.ShowTime(time);
+            }
             v.combo.ShowTime(time);
             v.comboAnnounce.ShowTime(time);
-            judgmentFade ??= v.judgment.GetComponent<ClipSampler>();
-            judgmentFade.Sample(Math.Min(GameTimeline.FrameTime - feedbackTime, judgmentFade.clip.length));
-            v.hitFace.ShowTime(time);
-            v.hitRing.ShowTime(time);
             for (int i = 0; i < v.drumFlashes.Length; i++) ShowFlash(i);
             DonChara?.Update(time);
         }
@@ -244,13 +269,14 @@ namespace OurTaiko
             foreach (var press in Input.PressesThisFrame)
             {
                 bool ka = press.Key.IsKa();
-                if (first) { Hit(ka, press.Key.IsRight()); first = false; continue; }
-                if (kadonDone || Session == null || !Session.AwaitsKadon(ka, ChartTime))
+                double time = scene.ChartTimeAt(press.Time + InputManager.DrumDelay);
+                if (first) { Hit(ka, press.Key.IsRight(), time); first = false; continue; }
+                if (kadonDone || Session == null || !Session.AwaitsKadon(ka, time))
                 {
                     InputLog.Drop(Seat, press, "an earlier press this frame was judged");
                     continue;
                 }
-                Hit(ka, press.Key.IsRight());
+                Hit(ka, press.Key.IsRight(), time);
                 kadonDone = true;
             }
         }
@@ -258,7 +284,9 @@ namespace OurTaiko
         void PlayDrum(bool isKa)
         {
             var clip = isKa ? Ka : Don;
+            StallWatch.Doing("play: starting a drum sound");
             if (clip != null) scene.hitAudio.PlayAudioOneShot(clip, AudioGroup.Drum);
+            StallWatch.Doing("play");
             DrumSounds++;
         }
 
@@ -324,19 +352,22 @@ namespace OurTaiko
             if (note.IsAdLib && scene.adLibHit != null) scene.hitAudio.PlayAudioOneShot(scene.adLibHit, AudioGroup.Drum);
         }
 
-        // The drum sounds in the frame that judges the press, so it waits out the input delay with the judgment.
-        public void Hit(bool isKa, bool right)
+        // A strike with no time of its own (a test's, a mode's): at the frame's chart time.
+        public void Hit(bool isKa, bool right) => Hit(isKa, right, ChartTime);
+
+        // The drum sounds in the frame that judges the press, so it waits out the input delay with the
+        // judgment. `time`: the chart time the press is judged at.
+        void Hit(bool isKa, bool right, double time)
         {
             if (Session == null || !scene.AcceptsHits || AutoPlay)
             {
                 if (InputLog.Enabled)
-                    InputLog.Judge(Seat, isKa, right, ChartTime, Session == null ? "no chart" : AutoPlay ? "autoplay" : "not accepting hits");
+                    InputLog.Judge(Seat, isKa, right, time, Session == null ? "no chart" : AutoPlay ? "autoplay" : "not accepting hits");
                 return;
             }
             PlayDrum(isKa);
             Feedback(isKa, right);
             hitKa = isKa;
-            double time = ChartTime;
             Record.Inputs.Add(((time - scene.JudgeOffset) * 1000, Online.PlayRecord.TypeOf(isKa, right)));
             var result = Session.Hit(isKa, time);
             if (InputLog.Enabled) InputLog.Judge(Seat, isKa, right, time, result.ToString());
@@ -393,12 +424,15 @@ namespace OurTaiko
             if (judged.IsMine && scene.mineHit != null) scene.hitAudio.PlayAudioOneShot(scene.mineHit, AudioGroup.Drum);
             bool big = judged.IsBigNote || judged.IsKadon;
             double judgedAt = ChartTime;
-            v.hitFace.Play(result, big, judgedAt);
-            v.hitRing.Play(result, big, judgedAt);
+            if (battleEffects == null)
+            {
+                v.hitFace.Play(result, big, judgedAt);
+                v.hitRing.Play(result, big, judgedAt);
+            }
             if (result != Judgment.Roll)
             {
                 // A note nobody hit says nothing and leaves the last press's text alone: 不可 is drawn for a press only.
-                if (!Session.Missed[index])
+                if (battleEffects == null && !Session.Missed[index])
                 {
                     double? offset = Session.TimingOffsetMs(index);
                     if (v.timingFeedback != null)
@@ -432,7 +466,7 @@ namespace OurTaiko
         // (autoplay rolls with don). Kusudama never flies.
         void SpawnArc(int index, Judgment result)
         {
-            if (Views.noteArcs == null) return;
+            if (Views.noteArcs == null && battleEffects == null) return;
             var note = Session.Chart.Notes[index];
             NoteKind kind;
             if ((result == Judgment.Good || result == Judgment.Ok) && note.IsAdLib) kind = hitKa && !AutoPlay ? NoteKind.Ka : NoteKind.Don;
@@ -451,7 +485,10 @@ namespace OurTaiko
             // The note leaves the judge where #JPOSSCROLL has it now (user request; OpenTaiko's
             // FlyingNotes start from the fixed skin point).
             var shift = JudgeShift.At(Session.Chart.JudgeMoves, ChartTime);
-            Views.noteArcs.Spawn(scene.noteSprites[(int)kind], big, ChartTime, shift.X, shift.Y);
+            if (battleEffects != null)
+                battleEffects.SpawnArc(kind, note.Kind == NoteKind.Balloon, ChartTime, new Vector2((float)shift.X, (float)shift.Y));
+            else
+                Views.noteArcs.Spawn(scene.noteSprites[(int)kind], big, ChartTime, shift.X, shift.Y);
         }
 
         public void UpdateHud()

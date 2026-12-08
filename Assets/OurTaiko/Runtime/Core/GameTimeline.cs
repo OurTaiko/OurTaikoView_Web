@@ -11,7 +11,7 @@ namespace OurTaiko
     {
         static long origin = Stopwatch.GetTimestamp();
         static int sampledFrame = -1;
-        static double frameTime, audioFrameTime;
+        static double frameTime, audioFrameTime, inputFrameTime;
 
         public static double Realtime => (Stopwatch.GetTimestamp() - origin) / (double)Stopwatch.Frequency;
         // The clock playback is scheduled on, when it is not Realtime. OurTaikoView_Web: AudioEngine sets
@@ -34,13 +34,21 @@ namespace OurTaiko
         {
             get { UpdateFrame(); return audioFrameTime; }
         }
+        // The clock input is stamped with (the Input System's event times, InputPress.Time): Unity's
+        // real time since startup. InputFrameTime is that clock at the moment FrameTime was taken, so a
+        // press can be placed against the frames (PressTimeMap).
+        public static double InputNow => Time.realtimeSinceStartupAsDouble;
+        public static double InputFrameTime
+        {
+            get { UpdateFrame(); return inputFrameTime; }
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Reset()
         {
             origin = Stopwatch.GetTimestamp();
             sampledFrame = -1;
-            frameTime = audioFrameTime = 0;
+            frameTime = audioFrameTime = inputFrameTime = 0;
             AudioClock = null;
         }
 
@@ -52,6 +60,7 @@ namespace OurTaiko
             sampledFrame = Time.frameCount;
             frameTime = Realtime;
             audioFrameTime = AudioClock?.Invoke() ?? frameTime;
+            inputFrameTime = InputNow;
         }
     }
 }

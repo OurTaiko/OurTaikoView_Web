@@ -27,11 +27,16 @@ namespace OurTaiko
         public Sprite[] mojiSprites;
         public Sprite mojiRollSprite;
         public Sprite[] judgmentSprites;
+        [Tooltip("手つなぎ (OpenTaiko's A and B, PartnerNotes): the hand-holding big don and big ka, open, closed and missed, and the arm, swinging and letting go (notes_atlas PartnerDon0-2, PartnerKa0-2, PartnerArm0-2). Only Play.Double draws them (two seats); empty elsewhere.")]
+        public Sprite[] partnerDonSprites, partnerKaSprites, partnerArmSprites;
         [Tooltip("The kusudama ball over the whole screen, shared by both seats.")]
         public KusudamaView kusudama;
 
         // The chart time judgments and effects use this frame, in seconds.
         internal abstract double ChartTimeNow { get; }
+        // The chart time a press of this frame is judged at: where the chart was at `inputTime`
+        // (InputPress.Time, with the input delay it waited).
+        internal abstract double ChartTimeAt(double inputTime);
         internal abstract double JudgeOffset { get; }
         internal abstract bool AcceptsHits { get; }
         // Chart seconds per real second (practice speed).
