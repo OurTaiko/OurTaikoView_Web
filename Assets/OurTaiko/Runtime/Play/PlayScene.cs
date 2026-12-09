@@ -180,6 +180,7 @@ namespace OurTaiko
                 hitAudio.PrepareAudioEffects(balloonPop, kusudamaPop, adLibHit, mineHit);
                 // Both seats play one file, so the song's one BGMOVIE plays behind both lanes.
                 if (movie != null) { movieOffset = song.MovieOffset(); movie.Load(song.moviePath); }
+                LoadLyrics(song, (secondLane != null ? secondLane : firstLane).transform);
             }
             catch (Exception error)
             {
@@ -345,6 +346,7 @@ namespace OurTaiko
             LogProgress();
             StartDueMusic();
             if (movie != null) movie.Show(SongTime - movieOffset, songClock.Rate, !IsPaused);
+            ShowLyrics(SongTime);
         }
 
         // Every seat must reach its end (OpenTaiko IsChartEnded: all players).
@@ -438,7 +440,7 @@ namespace OurTaiko
             IsFinished = true;
             foreach (var lane in lanes)
             {
-                lane.Result = PlayResult.From(lane.Session, song.ScoreKey, lane.AutoPlay, playedAudioOffsetMs);
+                lane.Result = PlayResult.From(lane.Session, song.ScoreKey, lane.AutoPlay, playedAudioOffsetMs, lane.Options);
                 lane.Result.Side = request.Seats[lane.Seat].Side;
                 lane.Result.Title = displayInfo.Title;
                 lane.Result.Subtitle = displayInfo.Subtitle;

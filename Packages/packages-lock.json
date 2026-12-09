@@ -349,11 +349,11 @@
       "url": "https://packages.unity.com"
     },
     "org.ourtaiko.tjaparser": {
-      "version": "https://github.com/OurTaiko/TJAParser.git#v0.20.0",
+      "version": "https://github.com/OurTaiko/TJAParser.git#v0.22.0",
       "depth": 0,
       "source": "git",
       "dependencies": {},
-      "hash": "437a28c707996a0a9b1595e5f3cd5632188c4f61"
+      "hash": "9a99b37d5701296e96e4dc370d82bea81893a025"
     },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",
