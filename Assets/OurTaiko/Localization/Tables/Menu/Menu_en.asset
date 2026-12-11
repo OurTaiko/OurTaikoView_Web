@@ -190,10 +190,6 @@ MonoBehaviour:
     m_Localized: Search
     m_Metadata:
       m_Items: []
-  - m_Id: 154132525
-    m_Localized: "Searching\u2026"
-    m_Metadata:
-      m_Items: []
   - m_Id: 154132526
     m_Localized: Back
     m_Metadata:
@@ -580,6 +576,18 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 9472160333553664
     m_Localized: Switch to Extreme
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10687155855679488
+    m_Localized: Not cleared first
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10716930355748864
+    m_Localized: '{0} songs'
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10716930364137472
+    m_Localized: 'Chart: {0}'
     m_Metadata:
       m_Items: []
   references:

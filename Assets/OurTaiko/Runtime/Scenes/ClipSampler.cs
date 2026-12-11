@@ -1,12 +1,15 @@
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
+using UnityEngine.UI;
 
 namespace OurTaiko
 {
-    // Applies one AnimationClip at a time chosen by code, through a manually evaluated
-    // Playables graph (AnimationClip.SampleAnimation does not apply sprite keys). Views keep
-    // their own clocks (song time, real time, restarts) and call Sample every frame.
+    /// <summary>
+    /// Applies one AnimationClip at a time chosen by code, through a manually evaluated
+    /// Playables graph (AnimationClip.SampleAnimation does not apply sprite keys). Views keep
+    /// their own clocks (song time, real time, restarts) and call Sample every frame.
+    /// </summary>
     [ExecuteAlways]
     [RequireComponent(typeof(Animator))]
     public sealed class ClipSampler : MonoBehaviour
@@ -17,6 +20,9 @@ namespace OurTaiko
         PlayableGraph graph;
         AnimationClipPlayable playable;
         AnimationClip bound;
+        /// <summary>The images below and the pack's sprite each is shown; null until a sample with a pack in use.</summary>
+        Image[] images;
+        Sprite[] shown;
 
         public static ClipSampler Attach(GameObject target, AnimationClip clip)
         {
@@ -25,6 +31,10 @@ namespace OurTaiko
             return sampler;
         }
 
+        /// <summary>
+        /// Applies the clip at `seconds`. The graph is built on first use and the playable replaced
+        /// when the clip has changed.
+        /// </summary>
         public void Sample(double seconds)
         {
             if (clip == null) return;
@@ -44,9 +54,47 @@ namespace OurTaiko
             }
             playable.SetTime(seconds);
             graph.Evaluate();
+            if (Application.isPlaying && Skin.Active) ShowSkin();
         }
 
-        // A looping clip on a clock that may start below zero (held on its first frame until then).
+        /// <summary>
+        /// A clip's sprite keys name the game's own sprites and write them on every sample. Each
+        /// Image below is shown the pack's sprite for the one it was given, through overrideSprite,
+        /// which a clip does not write.
+        /// </summary>
+        void ShowSkin()
+        {
+            if (images == null)
+            {
+                images = GetComponentsInChildren<Image>(true);
+                shown = new Sprite[images.Length];
+            }
+            for (int i = 0; i < images.Length; i++)
+            {
+                var image = images[i];
+                if (image == null) continue;
+                var given = image.sprite;
+                var skinned = Skin.Resolve(given);
+                if (ReferenceEquals(skinned, given)) skinned = null;
+                if (ReferenceEquals(skinned, shown[i])) continue;
+                image.overrideSprite = skinned;
+                shown[i] = skinned;
+            }
+        }
+
+        /// <summary>Takes back what ShowSkin gave: the images are found again on the next sample.</summary>
+        void ForgetSkin()
+        {
+            if (images == null) return;
+            for (int i = 0; i < images.Length; i++)
+                if (images[i] != null && shown[i] != null) images[i].overrideSprite = null;
+            images = null;
+            shown = null;
+        }
+
+        void OnTransformChildrenChanged() => ForgetSkin();
+
+        /// <summary>A looping clip on a clock that may start below zero (held on its first frame until then).</summary>
         public void SampleLoop(double seconds)
         {
             if (clip == null) return;
@@ -54,7 +102,7 @@ namespace OurTaiko
             Sample(length > 0 ? System.Math.Max(0, seconds) % length : 0);
         }
 
-        // Switches to another clip (a variant) and samples it.
+        /// <summary>Switches to another clip (a variant) and samples it.</summary>
         public void Play(AnimationClip next, double seconds)
         {
             clip = next;

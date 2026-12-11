@@ -187,10 +187,6 @@ MonoBehaviour:
     m_Key: search.search
     m_Metadata:
       m_Items: []
-  - m_Id: 154132525
-    m_Key: search.searching
-    m_Metadata:
-      m_Items: []
   - m_Id: 154132526
     m_Key: search.back
     m_Metadata:
@@ -577,6 +573,18 @@ MonoBehaviour:
       m_Items: []
   - m_Id: 9472160333553664
     m_Key: select.uraSwitch.toOni
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10687155855679488
+    m_Key: search.order.notClear
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10716930355748864
+    m_Key: select.songCount
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10716930364137472
+    m_Key: select.charter
     m_Metadata:
       m_Items: []
   m_Metadata:

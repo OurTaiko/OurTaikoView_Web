@@ -64,7 +64,7 @@ namespace OurTaiko.Editor
             PlayerSettings.runInBackground = true;
             var keep = KeptAssets();
             foreach (var path in AssetDatabase.GetAllAssetPaths().Where(x => x.StartsWith("Assets/Scenes/") && x.EndsWith(".unity") && x != Scene).ToArray()) AssetDatabase.DeleteAsset(path);
-            foreach (var path in AssetDatabase.GetAllAssetPaths().Where(x => (x.StartsWith("Assets/OurTaiko/Art/") || x.StartsWith("Assets/OurTaiko/Audio/") || x.StartsWith("Assets/OurTaiko/Generated/") || x.StartsWith("Assets/OurTaiko/Songs/")) && !AssetDatabase.IsValidFolder(x) && !keep.Contains(x)).ToArray()) AssetDatabase.DeleteAsset(path);
+            foreach (var path in AssetDatabase.GetAllAssetPaths().Where(x => (x.StartsWith(SkinTable.DefaultSkin) || x.StartsWith("Assets/OurTaiko/Fonts/") || x.StartsWith("Assets/OurTaiko/Generated/") || x.StartsWith("Assets/OurTaiko/Songs/")) && !AssetDatabase.IsValidFolder(x) && !keep.Contains(x)).ToArray()) AssetDatabase.DeleteAsset(path);
             AssetDatabase.SaveAssets();
             Directory.CreateDirectory("Builds");
             BuildReport report;
@@ -103,7 +103,7 @@ namespace OurTaiko.Editor
             }
             keep.UnionWith(removed.Select(edge => edge.Item2));
             // Nothing depends on an atlas: its sprites are drawn from it only because it packs them.
-            keep.UnionWith(AssetDatabase.FindAssets("t:SpriteAtlas", new[] { "Assets/OurTaiko/Generated" }).Select(AssetDatabase.GUIDToAssetPath));
+            keep.UnionWith(AssetDatabase.FindAssets("t:SpriteAtlas", new[] { "Assets/OurTaiko/Atlases" }).Select(AssetDatabase.GUIDToAssetPath));
             return keep;
         }
 

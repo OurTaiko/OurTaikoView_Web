@@ -939,6 +939,54 @@ MonoBehaviour:
     m_Key: display.lyricsDesc
     m_Metadata:
       m_Items: []
+  - m_Id: 10684688816398336
+    m_Key: play.judgeCounter
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10684688824786944
+    m_Key: play.judgeCounterDesc
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10734335882682368
+    m_Key: statistics.title
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10734335891070976
+    m_Key: statistics.subtitle
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10734335891070977
+    m_Key: statistics.group.scoreTable
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10734335891070978
+    m_Key: statistics.scoreTableCourses
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10734335891070979
+    m_Key: statistics.scoreTableCoursesDesc
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10734335891070980
+    m_Key: statistics.scoreTableCourses.oniAndUra
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10744245903155200
+    m_Key: general.group.skin
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10744245907349504
+    m_Key: general.skin
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10744245907349505
+    m_Key: general.skinDesc
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10744245907349506
+    m_Key: general.skinBuiltIn
+    m_Metadata:
+      m_Items: []
   m_Metadata:
     m_Items: []
   m_KeyGenerator:

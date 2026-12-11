@@ -1,0 +1,3 @@
+[submodule "Assets/OurTaiko/DefaultSkin"]
+	path = Assets/OurTaiko/DefaultSkin
+	url = https://code.ourtaiko.org/OurTaiko/OTPlayNijiiroSkin.git

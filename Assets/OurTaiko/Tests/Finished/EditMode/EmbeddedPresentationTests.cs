@@ -152,10 +152,10 @@ namespace OurTaiko.Tests
             Assert.That(keep, Does.Contain("Assets/OurTaiko/Generated/NoteLane.prefab"));
             Assert.That(keep, Does.Contain("Assets/OurTaiko/Generated/LaneHud.prefab"));
             Assert.That(keep, Does.Contain("Assets/OurTaiko/Generated/Ending.prefab"));
-            Assert.That(keep, Does.Contain("Assets/OurTaiko/Art/game/notes/notes_atlas.png"));
-            Assert.That(keep, Does.Contain("Assets/OurTaiko/Audio/kusudama_pop.ogg"));
-            Assert.That(keep.Where(p => p.StartsWith("Assets/OurTaiko/Art/game/ending/")
-                || p.StartsWith("Assets/OurTaiko/Audio/game/")
+            Assert.That(keep, Does.Contain(SkinTable.ArtRoot + "game/notes/notes_atlas.png"));
+            Assert.That(keep, Does.Contain(SkinTable.AudioRoot + "kusudama_pop.ogg"));
+            Assert.That(keep.Where(p => p.StartsWith(SkinTable.ArtRoot + "game/ending/")
+                || p.StartsWith(SkinTable.AudioRoot + "game/")
                 || p.StartsWith("Assets/OurTaiko/Generated/Clips/Ending")), Is.Empty);
         }
 

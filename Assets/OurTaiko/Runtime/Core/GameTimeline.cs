@@ -4,21 +4,27 @@ using UnityEngine;
 
 namespace OurTaiko
 {
-    // One time source for the application. UI keeps running while a SongClock is paused.
-    // Frame values never change within a Unity frame; live time is only for audio scheduling
-    // and elapsed-time measurements, never for judging individual input events.
+    /// <summary>
+    /// One time source for the application. UI keeps running while a SongClock is paused.
+    /// Frame values never change within a Unity frame; live time is only for audio scheduling
+    /// and elapsed-time measurements, never for judging individual input events.
+    /// </summary>
     public static class GameTimeline
     {
         static long origin = Stopwatch.GetTimestamp();
         static int sampledFrame = -1;
         static double frameTime, audioFrameTime, inputFrameTime;
 
+        /// <summary>Live time: seconds on the Stopwatch since the game (or the play session in the Editor) started.</summary>
         public static double Realtime => (Stopwatch.GetTimestamp() - origin) / (double)Stopwatch.Frequency;
-        // The clock playback is scheduled on, when it is not Realtime. OurTaikoView_Web: AudioEngine sets
-        // it for Unity audio (the Editor), which runs on AudioSettings.dspTime; null for Web Audio.
+        /// <summary>
+        /// The clock playback is scheduled on, when it is not Realtime. OurTaikoView_Web: AudioEngine sets
+        /// it for Unity audio (the Editor), which runs on AudioSettings.dspTime; null for Web Audio.
+        /// </summary>
         public static Func<double> AudioClock { get; set; }
-        // BASS has no scheduled start; AudioBus starts playback when this clock reaches the time.
+        /// <summary>BASS has no scheduled start; AudioBus starts playback when this clock reaches the time.</summary>
         public static double AudioNow => AudioClock?.Invoke() ?? Realtime;
+        /// <summary>Realtime as sampled once for this frame (UpdateFrame); outside play mode, Unity's real time.</summary>
         public static double FrameTime
         {
             get
@@ -29,14 +35,16 @@ namespace OurTaiko
                 return frameTime;
             }
         }
-        // Song progress in the playback clock's domain; the same value as FrameTime with BASS.
+        /// <summary>Song progress in the playback clock's domain; the same value as FrameTime with BASS.</summary>
         public static double AudioFrameTime
         {
             get { UpdateFrame(); return audioFrameTime; }
         }
-        // The clock input is stamped with (the Input System's event times, InputPress.Time): Unity's
-        // real time since startup. InputFrameTime is that clock at the moment FrameTime was taken, so a
-        // press can be placed against the frames (PressTimeMap).
+        /// <summary>
+        /// The clock input is stamped with (the Input System's event times, InputPress.Time): Unity's
+        /// real time since startup. InputFrameTime is that clock at the moment FrameTime was taken, so a
+        /// press can be placed against the frames (PressTimeMap).
+        /// </summary>
         public static double InputNow => Time.realtimeSinceStartupAsDouble;
         public static double InputFrameTime
         {
@@ -52,8 +60,10 @@ namespace OurTaiko
             AudioClock = null;
         }
 
-        // Samples this frame's time once; later calls in the same frame change nothing. GameLoop
-        // calls it first thing every frame, before input is collected.
+        /// <summary>
+        /// Samples this frame's time once; later calls in the same frame change nothing. GameLoop
+        /// calls it first thing every frame, before input is collected.
+        /// </summary>
         public static void UpdateFrame()
         {
             if (sampledFrame == Time.frameCount) return;

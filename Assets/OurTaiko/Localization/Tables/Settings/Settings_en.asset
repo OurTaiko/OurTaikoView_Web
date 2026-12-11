@@ -942,6 +942,54 @@ MonoBehaviour:
     m_Localized: 'Show the lyrics of charts that name lyric files (LYRICS: .lrc, .srt, .vtt, .ass).'
     m_Metadata:
       m_Items: []
+  - m_Id: 10684688816398336
+    m_Localized: Judgment Counter
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10684688824786944
+    m_Localized: Show the GOOD, OK, BAD and drumroll counts and the accuracy beside the lane while playing. Practice mode keeps its own panel.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10734335882682368
+    m_Localized: Default Statistics
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10734335891070976
+    m_Localized: What this device counts by default
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10734335891070977
+    m_Localized: Score Table
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10734335891070978
+    m_Localized: Counted Difficulty
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10734335891070979
+    m_Localized: Which difficulty the score table in song select counts on this device. It shows how many charts of the current folder have each score rank and each crown as their best.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10734335891070980
+    m_Localized: Extreme + Ura
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10744245903155200
+    m_Localized: Skin
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10744245907349504
+    m_Localized: Skin Pack
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10744245907349505
+    m_Localized: Pictures and sounds from a folder in the Skins folder beside your songs take the place of the game's own. Takes effect the next time the game starts.
+    m_Metadata:
+      m_Items: []
+  - m_Id: 10744245907349506
+    m_Localized: Built-in
+    m_Metadata:
+      m_Items: []
   references:
     version: 2
     RefIds: []

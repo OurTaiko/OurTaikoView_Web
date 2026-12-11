@@ -102,14 +102,13 @@ namespace OurTaiko.Tests
             Assert.That(sequence.GaugeShown, Is.EqualTo(50));
             double end = sequence.RevealEndMs;
             sequence.Update(1e9);
-            Assert.That(sequence.ShouldAutoAdvance, Is.False);
             Assert.That(sequence.RevealEndMs, Is.EqualTo(end));
             Assert.That(sequence.Update(1e9 + 1), Is.Empty, "No replay of reveal cues.");
         }
         static TimingStatistics Stats(params double[] values) => new TimingStatistics(values.Select((value, i) =>
             new HitTiming(i, value, Judgment.Good)), 0, 25.025, 75.075, 108.442);
 
-        // Custom windows go up to JudgeWindowMaxMs, so a judged hit can lie far past the standard ones.
+        /// <summary>Custom windows go up to JudgeWindowMaxMs, so a judged hit can lie far past the standard ones.</summary>
         [Test]
         public void WideCustomWindowsKeepEveryJudgedHitInTheHistogram()
         {
